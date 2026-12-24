@@ -1,0 +1,16 @@
+colour-science==0.4.7
+contourpy==1.4.0
+cycler==0.12.1
+fonttools==4.69.1
+kiwisolver==1.5.1
+matplotlib==3.11.2
+numpy==2.5.5
+OpenEXR==3.5.5
+packaging==26.4
+pillow==13.0.0
+pyparsing==3.3.3
+python-dateutil==4.0.0
+rawpy==0.28.0
+scipy==1.18.1
+tifffile==2026.12.12
+tzdata==2026.6

@@ -1,0 +1,10 @@
+Camera spectral sensitivities in the bundled calibration packs
+
+The camera spectral sensitivities folded into the calibration packs originate
+in the AcademySoftwareFoundation/rawtoaces-data repository:
+
+    https://github.com/AcademySoftwareFoundation/rawtoaces-data
+
+They are licensed under the Apache License, Version 2.0 (see Apache-2.0
+beside this notice). The values are reproduced verbatim; only the arrangement
+of the numbers has changed.
