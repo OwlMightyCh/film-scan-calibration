@@ -1,0 +1,7 @@
+.build/
+.swiftpm/
+__pycache__/
+*.pyc
+.DS_Store
+*.png
+!design/icon/*.png
