@@ -1,0 +1,17 @@
+Licences and notices for Film Scan
+
+  app-LICENSE              The Film Scan app (MIT).
+  engine-LICENSE           The film-scan-calibration engine (MIT).
+  LICENSE-DATA             The engine's data and generated transforms
+                           (CC BY 4.0).
+  colour-science-LICENSE   BSD-3-Clause text of colour-science, with credit
+                           lines for the BabelColor and Ohta ColorChecker
+                           reference spectra and the CIE illuminant arrays
+                           carried in the calibration packs.
+  rawtoaces-data-NOTICE    Provenance of the camera spectral sensitivities in
+                           the calibration packs.
+  Apache-2.0               Apache License, Version 2.0 (rawtoaces-data).
+  libraw/                  LibRaw 0.22.3 notice, CDDL 1.0 and copyright (the
+                           raw decoder linked into libscancore).
+  exiftool/README          ExifTool's licence text, beside the bundled
+                           ExifTool script.

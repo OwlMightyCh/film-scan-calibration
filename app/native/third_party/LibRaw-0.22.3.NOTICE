@@ -1,0 +1,10 @@
+LibRaw 0.22.3 (https://www.libraw.org), unmodified, in LibRaw-0.22.3/.
+
+LibRaw is dual-licensed under the GNU LGPL 2.1 and the CDDL 1.0. Film Scan
+uses it under the CDDL 1.0 (LibRaw-0.22.3/LICENSE.CDDL). Copyright notices:
+LibRaw-0.22.3/COPYRIGHT.
+
+Source: https://www.libraw.org/data/LibRaw-0.22.3.tar.gz
+SHA-256: 789f3c33466210a1a0907f747a97c715d21bbf4af712f257fcbbd90111b227e4
+Only the libraw/, src/ and internal/ folders of that archive are kept, with
+its licence, copyright and readme files; no file is changed.
