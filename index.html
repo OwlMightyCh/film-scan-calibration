@@ -27,7 +27,10 @@ a { color: #e3aa62; }
 <section id="from-negative-to-print">
 <h2>From negative to print</h2>
 <p>5 minutes. One colour negative scan, followed through DaVinci Resolve node by node.</p>
-<video controls playsinline preload="none" poster="from-negative-to-print.jpg" src="https://github.com/OwlMightyCh/film-scan-calibration/releases/download/films-v1/from-negative-to-print.mp4" aria-label="From negative to print"></video>
+<video controls playsinline preload="none" poster="from-negative-to-print.jpg" aria-label="From negative to print">
+<!-- Safari needs the type: a release file arrives as application/octet-stream. -->
+<source src="https://github.com/OwlMightyCh/film-scan-calibration/releases/download/films-v1/from-negative-to-print.mp4" type="video/mp4">
+</video>
 <p><a href="https://github.com/OwlMightyCh/film-scan-calibration/releases/download/films-v1/from-negative-to-print.mp4">Download (4K, HEVC)</a></p>
 <p class="error" role="status"></p>
 </section>
@@ -35,7 +38,7 @@ a { color: #e3aa62; }
 </main>
 <script>
 for (const video of document.querySelectorAll("video")) {
-  video.onerror = () => { video.parentElement.querySelector(".error").textContent = "This browser cannot play the film. It needs HEVC support: try Safari, Chrome or Edge, or download the file."; };
+  video.querySelector("source").onerror = () => { video.parentElement.querySelector(".error").textContent = "This browser cannot play the film. It needs HEVC support: try Safari, Chrome or Edge, or download the file."; };
 }
 </script>
 </body>
