@@ -1,0 +1,82 @@
+Film Scan Calibration
+Copyright (C) 2026 OwlMightyCh
+https://github.com/OwlMightyCh/film-scan-calibration
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License, version 3, as published by
+the Free Software Foundation, with the additional term below. The licence text
+is in LICENSE. This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+or FITNESS FOR A PARTICULAR PURPOSE.
+
+SPDX-License-Identifier: AGPL-3.0-only
+
+
+ADDITIONAL TERM, UNDER SECTION 7(b) OF THE LICENCE
+
+You must preserve this author attribution in the material you convey, and in
+the Appropriate Legal Notices displayed by works containing it:
+
+    Based on Film Scan Calibration by OwlMightyCh
+    https://github.com/OwlMightyCh/film-scan-calibration
+
+
+WHAT THE LICENCE COVERS
+
+This project made the following. Each item is under the AGPL 3.0 with the
+additional term above, wherever it is copied: in a file, in a program, or
+converted to another format.
+
+1. The tables. Every .cube file attached to the releases: scanner density to
+   Status M density, the RA-4 and minilab print emulations, slide film to D50
+   XYZ, Vision3 to ADX16 and Vision3 to the scene.
+
+2. The fitted dyes. The cyan, magenta and yellow curves of twelve colour
+   negative films. No manufacturer publishes them. This project estimated them
+   from the one combined curve that each datasheet prints:
+
+       data/films/Portra160_dye_density.json
+       data/films/Portra400_dye_density.json
+       data/films/Portra800_dye_density.json
+       data/films/Ektar100_dye_density.json
+       data/films/Gold200_dye_density.json
+       data/films/Ultramax400_dye_density.json
+       data/films/ProImage100_dye_density.json
+       data/films/Fujifilm200_dye_density.json
+       data/films/Fujifilm400_dye_density.json
+       data/films/Fujicolor100_dye_density.json
+       data/films/SuperiaPremium400_dye_density.json
+       data/films/Pro400H_dye_density.json
+
+3. The computed numbers inside the DCTL nodes. The neutral series of each
+   film behind Locus Stock, the grey trims of Printer Lights ADX16, the layer
+   bases of Density Crosstalk, and the curve and strengths of Print Shadows.
+
+4. The programs. Among them the dye fit, the solve from a scan to dye amounts
+   and on to a standard density, the print emulation with its grey-axis lock
+   and its subtraction of the paper's black, the minilab route, the reversal
+   and Vision3 engines, the ColorChecker calibration, and the macOS app Film
+   Scan. They are in engine/, scripts/, app/ and the *.dctl files.
+
+5. The documentation: every *.md file.
+
+
+WHAT IT DOES NOT COVER
+
+- Your pictures. Photographs and footage made with the tables, the nodes or
+  the app belong to whoever makes them, and may be sold under any terms.
+- Ideas, methods and facts. Anyone may trace the same datasheets, fit dyes of
+  their own and write their own programs.
+- The other files in data/: the curves traced from published datasheets, the
+  family average of the Vision3 dyes and the measured light source. They are
+  under CC BY 4.0. LICENSE-DATA gives the terms and the exceptions, among them
+  the camera sensitivities and the reference standards of other publishers.
+- The manufacturers' own publications and measurements. This project claims
+  nothing in them.
+- app/native/third_party/LibRaw-0.22.3/: LibRaw, under the GNU LGPL 2.1.
+- ExifTool by Phil Harvey, and the Perl module File::Slurper by Leon Timmermans
+  that comes with it. The built Film Scan app includes both, under the same
+  terms as Perl itself (the Artistic License or the GNU GPL).
+- app/packaging/licenses/: licence texts and notices of third parties.
+- docs/samples/: the author's photographs, and the pictures of them in
+  docs/figures/. All rights reserved.

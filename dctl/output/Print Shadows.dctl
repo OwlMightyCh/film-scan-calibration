@@ -1,0 +1,87 @@
+// Film Scan Calibration, Copyright (C) 2026 OwlMightyCh
+// https://github.com/OwlMightyCh/film-scan-calibration
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional term, section 7(b): keep the author attribution
+// "Based on Film Scan Calibration by OwlMightyCh" and the address above.
+// No warranty.
+//
+// Print Shadows.dctl -- opens the deep shadows of a C-41 print for a display
+//
+// A print paper stops separating tones before the negative does, so the shadows
+// of the idealised print in the print cubes close up. No correction after the
+// print can bring that detail back. This node eases the deep shadows of the
+// negative into the range the paper still separates, so black lands softly and
+// keeps detail. It is a display rendering choice, judged by eye. No paper does
+// this, and no measurement supports it. The full reasoning is in
+// knowledge/idealised-print-on-a-display.md of the project.
+//
+// PLACE LAST before the print cube, after Print Adjustment.dctl and after the
+// colour matrix (the second Density Crosstalk.dctl) where one is used:
+//   Status M cube -> Density Crosstalk -> Print Adjustment
+//   -> Density Crosstalk (colour matrix) -> Print Shadows -> print cube
+// The values of the nodes ahead of it stay as they are.
+//
+// Input and output are normalised balanced Status M density, k = OD / 3.30.
+//
+// RULE, on each channel alone, x = START - k its depth below the start:
+//
+//   k' = k + x - (1 - exp(-A x)) / A      for x > 0
+//
+// THE IDEA COMES FROM ACEScct. ACEScct is ACEScc with a toe: below a join its
+// log curve becomes a straight line in linear light, with equal value and slope
+// at the join. This node gives the negative's density that same shape. Only the
+// idea is borrowed. The join and the strength are this project's own numbers:
+// ACEScct joins about 4.5 stops under mid-grey, where these papers are black
+// already, and this node joins just under mid-grey.
+//
+//   * A channel at or above START, 0.205, returns bit for bit. Mid-grey is 0.22.
+//   * R = G = B stays R = G = B.
+//   * Raising a channel never lowers it: the slope is exp(-A x), above 0.
+//   * Differences between channels shrink by about the slope of the tones. The
+//     paper separates colours more where the lifted shadows land, so an equal
+//     shift of all channels would show a tint and colour noise that the paper's
+//     black had hidden. The price is dark colours that are a little calmer, and
+//     a saturated lighter colour with one low channel moves slightly too.
+//
+// PAPER sets A, one value for each paper and none for a stock. Choose the paper
+// of the print cube. The Endura Premier setting on another paper lifts the film
+// black about three to five times as far as it should. Either other setting on
+// Endura Premier leaves that black where it was.
+//
+//   Endura Premier 9.23    Portra Endura 3.63    Minilab 4.89 (both scanners)
+//
+// A puts a nominal film black on the k where the neutral print reaches 0.90 of
+// its maximum density. The film black is the least mean k of the stock's
+// published neutral series, with its distance from mid-grey scaled by 0.80; the
+// value is the median over the paper's stocks. The 0.90 comes from ISO 6846, a
+// standard for black-and-white paper. The 0.80 is part of the derivation alone.
+// The values were then judged by eye at Gamma 1.00, the start value of Print
+// Adjustment, where black lands a little deeper than the 0.90 point. The print
+// cube subtracts the paper's own black below mid-grey after this node, so the film black
+// prints near the display's black and stays above it.
+// engine/c41/print_shadows_check.py derives the values and checks this file.
+//
+// SHADOWS multiplies A. 0 returns the input bit for bit, 1 is the curve above,
+// higher values open the shadows further and flatten them. A frame printed up
+// with Gain has its black raised already: lower Shadows there.
+
+DEFINE_UI_PARAMS(paper, Paper, DCTLUI_COMBO_BOX, 0, { PS_ENDURA_PREMIER, PS_PORTRA_ENDURA, PS_MINILAB }, { Endura Premier, Portra Endura, Minilab })
+DEFINE_UI_PARAMS(shadows, Shadows, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 2.0, 0.01)
+
+__DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p_R, float p_G, float p_B)
+{
+    float start = 0.205f;
+    float a = 9.23f;
+    if (paper == PS_PORTRA_ENDURA) a = 3.63f;
+    else if (paper == PS_MINILAB) a = 4.89f;
+    a = a * shadows;
+    if (a <= 0.0f) return make_float3(p_R, p_G, p_B);
+
+    float r = p_R;
+    float g = p_G;
+    float b = p_B;
+    if (r < start) r = _fmaxf(start - (1.0f - _powf(2.718281828f, -a * (start - r))) / a, 0.0f);
+    if (g < start) g = _fmaxf(start - (1.0f - _powf(2.718281828f, -a * (start - g))) / a, 0.0f);
+    if (b < start) b = _fmaxf(start - (1.0f - _powf(2.718281828f, -a * (start - b))) / a, 0.0f);
+    return make_float3(r, g, b);
+}

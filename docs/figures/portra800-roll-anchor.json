@@ -1,0 +1,160 @@
+{
+ "roll_id": "portra_800",
+ "measured": "2026-12-27",
+ "mode": "narrowband",
+ "film_family": "negative",
+ "density_convention": "scanner-space density relative to plain light (clear gate = 0.0)",
+ "dmin_exr_scale": {
+  "R": 0.2029,
+  "G": 0.2107,
+  "B": 0.2241
+ },
+ "dmin_exr_scale_note": "density vs sensor white level, matching raw_to_exr normalization, measured on the unanchored Dmin frame. Baked into every EXR of this roll (x 10^dmin_exr_scale per channel, film base = 1.0), so re-measuring a baked frame reads about 0. Valid only if the dmin frame was shot at the roll's per-channel exposure and at the same ISO",
+ "frames": {
+  "dmin": {
+   "R": {
+    "rate": 9.400739057535773,
+    "mean_adu": 0.6267159372003873,
+    "std_adu": 0.05832578884564662,
+    "n_pixels": 2584065,
+    "exposure_s": 0.06666666667,
+    "iso": 100,
+    "white_frac": 0.6267159372003873,
+    "adu_unit": "fraction of white level",
+    "file": "0001.exr",
+    "source": "merged_frame",
+    "flat_field_applied": true,
+    "roi_px": [
+     1360,
+     754,
+     3348,
+     2080
+    ],
+    "bimodal": false
+   },
+   "G": {
+    "rate": 9.233255648416643,
+    "mean_adu": 0.615550376591887,
+    "std_adu": 0.05992770590039646,
+    "n_pixels": 2583677,
+    "exposure_s": 0.06666666667,
+    "iso": 100,
+    "white_frac": 0.615550376591887,
+    "adu_unit": "fraction of white level",
+    "file": "0001.exr",
+    "source": "merged_frame",
+    "flat_field_applied": true,
+    "roi_px": [
+     1360,
+     754,
+     3348,
+     2080
+    ],
+    "bimodal": false
+   },
+   "B": {
+    "rate": 8.95303688323363,
+    "mean_adu": 0.596869125578752,
+    "std_adu": 0.08073897222256653,
+    "n_pixels": 2583441,
+    "exposure_s": 0.06666666667,
+    "iso": 100,
+    "white_frac": 0.596869125578752,
+    "adu_unit": "fraction of white level",
+    "file": "0001.exr",
+    "source": "merged_frame",
+    "flat_field_applied": true,
+    "roi_px": [
+     1360,
+     754,
+     3348,
+     2080
+    ],
+    "bimodal": false
+   }
+  },
+  "plain": {
+   "R": {
+    "rate": 22.15200523001265,
+    "mean_adu": 0.11076002615006326,
+    "std_adu": 0.001429177137024919,
+    "n_pixels": 2585029,
+    "exposure_s": 0.005,
+    "iso": 100,
+    "white_frac": 0.11076002615006326,
+    "adu_unit": "fraction of white level",
+    "file": "plain.exr",
+    "source": "merged_frame",
+    "flat_field_applied": true,
+    "roi_px": [
+     994,
+     663,
+     2982,
+     1989
+    ],
+    "bimodal": false
+   },
+   "G": {
+    "rate": 60.4951217386241,
+    "mean_adu": 0.3024756086931205,
+    "std_adu": 0.0018702986542836137,
+    "n_pixels": 2593796,
+    "exposure_s": 0.005,
+    "iso": 100,
+    "white_frac": 0.3024756086931205,
+    "adu_unit": "fraction of white level",
+    "file": "plain.exr",
+    "source": "merged_frame",
+    "flat_field_applied": true,
+    "roi_px": [
+     994,
+     663,
+     2982,
+     1989
+    ],
+    "bimodal": false
+   },
+   "B": {
+    "rate": 130.29851540798919,
+    "mean_adu": 0.651492577039946,
+    "std_adu": 0.0037577511494160253,
+    "n_pixels": 2590957,
+    "exposure_s": 0.005,
+    "iso": 100,
+    "white_frac": 0.651492577039946,
+    "adu_unit": "fraction of white level",
+    "file": "plain.exr",
+    "source": "merged_frame",
+    "flat_field_applied": true,
+    "roi_px": [
+     994,
+     663,
+     2982,
+     1989
+    ],
+    "bimodal": false
+   }
+  }
+ },
+ "dmin": {
+  "R": 0.3723,
+  "G": 0.8164,
+  "B": 1.163
+ },
+ "flat_field_note": "plain-frame per-pixel std includes shot noise AND field nonuniformity; see std_adu/mean_adu per channel",
+ "baked_into_exrs": {
+  "dmin_exr_scale": {
+   "R": 0.2029,
+   "G": 0.2107,
+   "B": 0.2241
+  },
+  "gain": {
+   "R": 1.5955117247859643,
+   "G": 1.6244262541935444,
+   "B": 1.6753285902815234
+  },
+  "anchor_json": "portra_800.json",
+  "rule": "x 10^dmin_exr_scale per channel, applied before the half-float write",
+  "note": "dmin_exr_scale is applied to every EXR in this folder (film base = 1.0)."
+ }
+}

@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="tileBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2D2D2D"/>
+      <stop offset="100%" stop-color="#181818"/>
+    </linearGradient>
+    <linearGradient id="tileRim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4A4A4A"/>
+      <stop offset="100%" stop-color="#2B2B2B"/>
+    </linearGradient>
+    <linearGradient id="apertureBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#454545"/>
+      <stop offset="100%" stop-color="#383838"/>
+    </linearGradient>
+    <linearGradient id="chR" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#EE7A7A"/>
+      <stop offset="100%" stop-color="#D65252"/>
+    </linearGradient>
+    <linearGradient id="chG" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#68D086"/>
+      <stop offset="100%" stop-color="#42AE62"/>
+    </linearGradient>
+    <linearGradient id="chB" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7BB1FA"/>
+      <stop offset="100%" stop-color="#4F8EE8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Standard macOS rounded-square tile (824x824 inset 100px, transparent outside) -->
+  <rect x="100" y="100" width="824" height="824" rx="185" ry="185" fill="url(#tileBg)"/>
+  <rect x="105" y="105" width="814" height="814" rx="180" ry="180" fill="none" stroke="url(#tileRim)" stroke-width="10"/>
+
+  <!-- Top film sprocket perforations (3 bold holes, legible at 16 px) -->
+  <g fill="#545454" stroke="#141414" stroke-width="6">
+    <rect x="256" y="216" width="112" height="62" rx="16"/>
+    <rect x="456" y="216" width="112" height="62" rx="16"/>
+    <rect x="656" y="216" width="112" height="62" rx="16"/>
+  </g>
+
+  <!-- Bottom film sprocket perforations -->
+  <g fill="#545454" stroke="#141414" stroke-width="6">
+    <rect x="256" y="746" width="112" height="62" rx="16"/>
+    <rect x="456" y="746" width="112" height="62" rx="16"/>
+    <rect x="656" y="746" width="112" height="62" rx="16"/>
+  </g>
+
+  <!-- Central neutral grey film-frame aperture -->
+  <rect x="208" y="324" width="608" height="376" rx="34" fill="url(#apertureBg)" stroke="#141414" stroke-width="10"/>
+
+  <!-- Three linear RGB optical channel bars -->
+  <rect x="272" y="384" width="136" height="256" rx="22" fill="url(#chR)"/>
+  <rect x="444" y="384" width="136" height="256" rx="22" fill="url(#chG)"/>
+  <rect x="616" y="384" width="136" height="256" rx="22" fill="url(#chB)"/>
+
+  <!-- Subtle steel-teal ROI / registration brackets framing the aperture -->
+  <g fill="none" stroke="#6CC0D6" stroke-width="24" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 208 400 L 208 352 Q 208 324 236 324 L 284 324"/>
+    <path d="M 740 324 L 788 324 Q 816 324 816 352 L 816 400"/>
+    <path d="M 208 624 L 208 672 Q 208 700 236 700 L 284 700"/>
+    <path d="M 740 700 L 788 700 Q 816 700 816 672 L 816 624"/>
+  </g>
+</svg>

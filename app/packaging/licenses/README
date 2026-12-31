@@ -1,0 +1,23 @@
+Licences and notices for Film Scan
+
+  NOTICE                   Copyright, the credit term added to the licence
+                           and its scope.
+  app-LICENSE              The Film Scan app (GNU AGPL 3.0).
+  engine-LICENSE           The film-scan-calibration engine (GNU AGPL 3.0).
+  LICENSE-DATA             The engine's traced and measured data (CC BY 4.0).
+                           The tables and the fitted dyes: GNU AGPL 3.0.
+  colour-science-LICENSE   BSD-3-Clause text of colour-science, with credit
+                           lines for the BabelColor and Ohta ColorChecker
+                           reference spectra and the CIE illuminant arrays
+                           carried in the calibration packs.
+  rawtoaces-data-NOTICE    Provenance of the camera spectral sensitivities in
+                           the calibration packs.
+  Apache-2.0               Apache License, Version 2.0 (rawtoaces-data).
+  libraw/                  LibRaw 0.22.3 notice, LGPL 2.1 and copyright (the
+                           raw decoder linked into libscancore).
+  exiftool/README          ExifTool, Copyright 2003-2026 Phil Harvey: its
+                           licence text (the same terms as Perl itself),
+                           beside the bundled ExifTool script.
+  exiftool/lib/perl5/File/Slurper.pod
+                           File::Slurper, Copyright 2014 Leon Timmermans: its
+                           licence text (the same terms as Perl itself).
