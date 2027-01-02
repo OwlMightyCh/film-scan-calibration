@@ -88,7 +88,23 @@ enum CalibrationReportBuilder {
             record["window"] = jsonNumber(args.window)
             record["exclude"] = .array(args.exclude.map { .int($0) })
             record["light"] = .string(args.light)
-            record["master"] = jsonNumber(args.master ?? 0.0)
+            let controls = try CalibrationControlTable.load(
+                path: CalibrationEnv.pyJoin([
+                    inputs.project, "dctl", "output", "Printer Lights ADX.dctl",
+                ]), base: inputs.base)
+            guard let exposureControl = controls["exposure"],
+                  let greyControl = controls["greylift"] else {
+                throw ServiceError.runtime("Printer Lights ADX.dctl: missing exposure or grey lift control")
+            }
+            record["exposure"] = jsonNumber(args.exposure ?? exposureControl.defaultValue)
+            let greyIndex = Int(greyControl.defaultValue)
+            var greyIdent = greyIndex < greyControl.ids.count ? greyControl.ids[greyIndex] : ""
+            if let raw = args.greyLift { greyIdent = "GL_" + raw.uppercased() }
+            guard let greyLiftIndex = greyControl.ids.firstIndex(of: greyIdent),
+                  greyLiftIndex < greyControl.labels.count else {
+                throw ServiceError.runtime("Grey Lift \(greyIdent) absent from Printer Lights ADX.dctl")
+            }
+            record["grey_lift"] = .string(greyControl.labels[greyLiftIndex])
             record["locus"] = .bool(!args.noLocus)
             record["jobs"] = .int(inputs.jobs)
             record["batch_jacobian"] = .bool(!args.noBatchJac)
@@ -143,7 +159,7 @@ enum CalibrationReportBuilder {
                 CalibrationEnv.pyJoin([project, "builds", args.sensor, "ecn2", "Vision3 to ADX16.cube"])))
             entries.append((
                 "printer_lights_dctl",
-                CalibrationEnv.pyJoin([project, "dctl", "output", "Printer Lights ADX16.dctl"])))
+                CalibrationEnv.pyJoin([project, "dctl", "output", "Printer Lights ADX.dctl"])))
             if args.crosstalk {
                 entries.append((
                     "density_crosstalk_adx16_dctl",

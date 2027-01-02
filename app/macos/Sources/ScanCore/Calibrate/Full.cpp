@@ -350,8 +350,9 @@ struct RunContext {
 struct Request {
     std::string roll_dir, chart, stock, sensor, paper, light, out, project, pack;
     std::string base, jobs_line;
-    bool has_paper = false, has_master = false;
-    double master = 0.0, gamma = 1.0, gain = 0.0, window = 0.45;
+    bool has_paper = false, has_exposure = false, has_grey_lift = false;
+    double exposure = 0.0, gamma = 1.0, gain = 0.0, window = 0.45;
+    std::string grey_lift;
     bool no_locus = false, crosstalk = false, no_roll_pass = false;
     bool no_batch_jac = false, preview_only = false;
     int jobs = 0;  // 0 = null
@@ -429,10 +430,14 @@ Request parse_request(const std::string& text) {
     r.light = req_string(j, "light", "light", false, "daylight");
     r.gamma = req_number(j, "gamma", 1.0);
     r.gain = req_number(j, "gain", 0.0);
-    if (const JsonValue* m = find_key(j, "master")) {
-        if (m->kind == JsonValue::Kind::Int) { r.master = static_cast<double>(m->integer); r.has_master = true; }
-        else if (m->kind == JsonValue::Kind::Double) { r.master = m->number; r.has_master = true; }
-        else if (!m->is_null()) throw std::invalid_argument("request: master must be a number or null");
+    if (const JsonValue* m = find_key(j, "exposure")) {
+        if (m->kind == JsonValue::Kind::Int) { r.exposure = static_cast<double>(m->integer); r.has_exposure = true; }
+        else if (m->kind == JsonValue::Kind::Double) { r.exposure = m->number; r.has_exposure = true; }
+        else if (!m->is_null()) throw std::invalid_argument("request: exposure must be a number or null");
+    }
+    if (const JsonValue* g = find_key(j, "grey_lift")) {
+        if (g->kind == JsonValue::Kind::String) { r.grey_lift = g->string; r.has_grey_lift = true; }
+        else if (!g->is_null()) throw std::invalid_argument("request: grey_lift must be a string or null");
     }
     r.no_locus = req_bool(j, "no_locus", false);
     r.crosstalk = req_bool(j, "crosstalk", false);
@@ -2162,9 +2167,9 @@ void ecn2_make_C(const double* values, double C[9]) {
 void ecn2_n5_diag(const Ecn2Route& route, const double* Kfill, const double* values,
                   RouteBasis rb, Ecn2Diag& dg) {
     const double* x = Kfill + kN5Patch * 3;
-    double C[9];
-    ecn2_make_C(values, C);
+    double C[9] = {0, 0, 0, 0, 0, 0, 0, 0, 0};
     const bool xt_on = route.crosstalk();
+    if (xt_on) ecn2_make_C(values, C);
     const bool layer = rb == RouteBasis::Stock;
     RouteWorkspace ws;
     auto chain_one = [&](const double* trims, const double* xt, double* out) {
@@ -2205,7 +2210,13 @@ void ecn2_n5_diag(const Ecn2Route& route, const double* Kfill, const double* val
             out[1 * 2 + j] = (f1[1] - f0[1]) / dx;
         }
     };
-    const double x0[2] = {0.0, 0.0};
+    // Start at the densities that give the three channels equal code values:
+    // from 0, a large error can end on a false root.
+    double c0[3];
+    chain_one(zero, xt_on ? C : nullptr, c0);
+    static const double pl_scale[3] = {1.00 * 8000.0 / 65535.0, 0.92 * 8000.0 / 65535.0,
+                                       0.95 * 8000.0 / 65535.0};
+    const double x0[2] = {(c0[1] - c0[0]) / pl_scale[0], (c0[1] - c0[2]) / pl_scale[2]};
     const double lb[2] = {-std::numeric_limits<double>::infinity(),
                           -std::numeric_limits<double>::infinity()};
     const double ub[2] = {std::numeric_limits<double>::infinity(),
@@ -2213,7 +2224,7 @@ void ecn2_n5_diag(const Ecn2Route& route, const double* Kfill, const double* val
     LeastSquaresOptions options;
     options.ftol = 1e-14;
     options.xtol = 1e-14;
-    options.gtol = 1e-8;
+    options.gtol = 1e-14;
     const LeastSquaresResult sol = bounded_least_squares_trf(2, 2, x0, lb, ub, fun, jac, options);
     const std::array<double, 3> nt = {sol.x[0], 0.0, sol.x[1]};
     const RouteBound b = route.bound("trimR");
@@ -2258,10 +2269,11 @@ OJson run_ecn2_route(const Request& req, const std::string& project, const std::
                      RunContext& ctx, std::size_t threads) {
     const std::string ecn2_rel = req.sensor + "/ecn2/" + req.stock;
     const std::string pack_dir = find_pack_dir(pack_root, {ecn2_rel}, "filmscan.calib.ecn2");
-    const double master = req.has_master ? req.master : 0.0;
+    const std::optional<double> exposure =
+        req.has_exposure ? std::optional<double>(req.exposure) : std::nullopt;
     std::unique_ptr<Ecn2Route> route =
-        Ecn2Route::load(req.stock, req.sensor, master, !req.no_locus, req.crosstalk, pack_dir,
-                        project);
+        Ecn2Route::load(req.stock, req.sensor, exposure, !req.no_locus, req.crosstalk,
+                        req.grey_lift, pack_dir, project);
 
     // Resolve roll/chart/out paths (analysis_main:1138-1146), relative paths
     // against the job's working folder (req.base).
@@ -2413,7 +2425,7 @@ OJson run_ecn2_route(const Request& req, const std::string& project, const std::
     std::vector<double> Kfill(72);
     for (std::size_t i = 0; i < 72; ++i) Kfill[i] = std::isfinite(sc.K[i]) ? sc.K[i] : 0.5;
     std::vector<double> ref(72);
-    route->master_cv(T0.data(), 24, ref.data(), ws);
+    route->target_cv(T0.data(), 24, ref.data(), ws);
 
     std::vector<ScenarioTarget> scenarios(light.cases.size());
     for (std::size_t c = 0; c < light.cases.size(); ++c) {
@@ -2523,9 +2535,9 @@ OJson run_ecn2_route(const Request& req, const std::string& project, const std::
                                           std::vector<FlagRow>& out_flags) {
         const RouteBasis rb = basis_of_stage(rec_stage);
         double C[9];
-        ecn2_make_C(rec.values.data(), C);
+        if (route->crosstalk()) ecn2_make_C(rec.values.data(), C);
         const bool layer = rb == RouteBasis::Stock;
-        if (route->locus() && route->master() != 0.0) {
+        if (route->locus() && route->exposure() + route->lift() != 0.0) {
             std::vector<double> Xm(72);
             for (std::size_t i = 0; i < 72; ++i) Xm[i] = Kfill[i];
             if (route->crosstalk()) {
@@ -2533,18 +2545,32 @@ OJson run_ecn2_route(const Request& req, const std::string& project, const std::
                 route->xt_transform_rows(Kfill.data(), 24, C, layer, xtout.data());
                 Xm = xtout;
             }
-            const std::vector<double>& cg = route->curve_g();
+            const Ecn2StockTable& tab = route->stock_table();
+            double lo[3], hi[3];
+            for (int c = 0; c < 3; ++c) {
+                lo[c] = tab.series[static_cast<std::size_t>(c)].stops.front();
+                hi[c] = tab.series[static_cast<std::size_t>(c)].stops.back();
+            }
+            double lo_max = std::max(lo[0], std::max(lo[1], lo[2]));
+            double hi_min = std::min(hi[0], std::min(hi[1], hi[2]));
             const char* which[2] = {"measurement", "target"};
             for (int w = 0; w < 2; ++w) {
                 std::vector<double> un(72);
                 route->unenc_rows(w == 0 ? Xm.data() : T0.data(), 24, un.data());
                 for (std::size_t p = 0; p < 24; ++p) {
                     if (!sc.usable[p]) continue;
-                    const double gval = un[3 * p + 1];
+                    bool input_out = false, dest_out = false;
+                    for (int c = 0; c < 3; ++c) {
+                        const Ecn2Series& ser = tab.series[static_cast<std::size_t>(c)];
+                        const double h =
+                            ecn2_chords(un[3 * p + static_cast<std::size_t>(c)], ser.density, ser.stops);
+                        if (h < lo[c] || h > hi[c]) input_out = true;
+                        const double dest = h + route->exposure() + route->lift();
+                        if (dest < lo[c] || dest > hi[c]) dest_out = true;
+                    }
                     std::vector<std::string> ends;
-                    if (!(gval >= cg.front() && gval <= cg.back())) ends.push_back("input");
-                    const double dest = gval + route->master();
-                    if (!(dest >= cg.front() && dest <= cg.back())) ends.push_back("destination");
+                    if (input_out) ends.push_back("input");
+                    if (dest_out) ends.push_back("destination");
                     if (ends.empty()) continue;
                     std::string joined;
                     for (std::size_t i = 0; i < ends.size(); ++i) {
@@ -2554,8 +2580,8 @@ OJson run_ecn2_route(const Request& req, const std::string& project, const std::
                     FlagRow row;
                     row.flag = "LOCUS_FALLBACK";
                     row.where = fmt("patch %d (%s)", static_cast<int>(p) + 1, patch_name(p).c_str());
-                    row.detail = fmt("%s green %s outside the Locus curve support %.4f-%.4f D; the departure is held constant",
-                                     which[w], joined.c_str(), cg.front(), cg.back());
+                    row.detail = fmt("%s %s outside the neutral series, %g to %g stops from mid-grey; the series goes on straight",
+                                     which[w], joined.c_str(), lo_max, hi_min);
                     out_flags.push_back(std::move(row));
                     std::vector<std::string>& list = sc.flags_by_patch[p];
                     if (std::find(list.begin(), list.end(), "LOCUS_FALLBACK") == list.end()) {
@@ -2603,8 +2629,10 @@ OJson run_ecn2_route(const Request& req, const std::string& project, const std::
         const double stock_val = route->locus() ? route->menu_index_value("stock", stock_id) : 0.0;
         for (const Ecn2Control& c : route->pl_controls()) {
             double v;
-            if (c.name == "master") v = route->master();
+            if (c.name == "encoding" || c.name == "shadows") v = 0.0;
             else if (c.name == "stock") v = stock_val;
+            else if (c.name == "exposure") v = route->exposure();
+            else if (c.name == "greylift") v = route->menu_index_value("greylift", route->grey_lift());
             else v = vals[c.name];
             pl_settings.emplace_back(c.label, route->fval(c.name, v));
         }
@@ -2640,7 +2668,7 @@ OJson run_ecn2_route(const Request& req, const std::string& project, const std::
         }
         cols.emplace_back("measured_APD", std::move(meas));
         cols.emplace_back("target_APD", std::move(tgt));
-        cols.emplace_back("target_master_APD", std::move(tmaster));
+        cols.emplace_back("target_node_APD", std::move(tmaster));
         cols.emplace_back("corrected_APD", std::move(cor));
         cols.emplace_back("residual_D", std::move(resD));
     }
@@ -2817,9 +2845,9 @@ OJson run_ecn2_route(const Request& req, const std::string& project, const std::
         ctx.say("Density Crosstalk ADX16 (EXPERIMENTAL): Density Crosstalk ADX16.dctl");
         for (const auto& kv : xt_settings)
             ctx.say(fmt("  %-22s %s", kv.first.c_str(), kv.second.c_str()));
-        ctx.say("Chain: Vision3 to ADX16.cube -> Density Crosstalk ADX16 -> Printer Lights ADX16 -> ADX (16-bit)");
+        ctx.say("Chain: Vision3 to ADX16.cube -> Density Crosstalk ADX16 -> Printer Lights ADX -> ADX (16-bit)");
     }
-    ctx.say("Printer Lights ADX16.dctl");
+    ctx.say("Printer Lights ADX.dctl");
     for (const auto& kv : pl_settings)
         ctx.say(fmt("  %-22s %s", kv.first.c_str(), kv.second.c_str()));
     if (diag.ready) {
@@ -2902,7 +2930,8 @@ CalibrateRunResult run_calibrate_request(const std::string& request_json,
     const std::string route = route_of_or_fail(req.stock);
     if (route == "c41") {
         if (!req.has_paper) throw RouteAbort("ABORT: --paper is required for a C-41 stock");
-        if (req.has_master) throw RouteAbort("ABORT: --master applies to ECN-2 stocks only");
+        if (req.has_exposure) throw RouteAbort("ABORT: --exposure applies to ECN-2 stocks only");
+        if (req.has_grey_lift) throw RouteAbort("ABORT: --grey-lift applies to ECN-2 stocks only");
         if (req.crosstalk) {
             throw RouteAbort("ABORT: " + fmt("--crosstalk applies to ECN-2 stocks only; C-41 stock %s has its own Density Crosstalk node",
                                               req.stock.c_str()));
@@ -3037,10 +3066,14 @@ int render_calibrate_request(const std::string& request_json, const float* pixel
         return 0;
     }
     if (route == "ecn2") {
-        double master = 0.0;
-        if (const JsonValue* v = j.find("master")) {
-            if (v->kind == JsonValue::Kind::Int) master = static_cast<double>(v->integer);
-            else if (v->kind == JsonValue::Kind::Double) master = v->number;
+        std::optional<double> exposure;
+        if (const JsonValue* v = j.find("exposure")) {
+            if (v->kind == JsonValue::Kind::Int) exposure = static_cast<double>(v->integer);
+            else if (v->kind == JsonValue::Kind::Double) exposure = v->number;
+        }
+        std::string grey_lift;
+        if (const JsonValue* v = j.find("grey_lift")) {
+            if (v->kind == JsonValue::Kind::String) grey_lift = v->string;
         }
         bool locus = true;
         if (const JsonValue* v = j.find("locus")) {
@@ -3057,7 +3090,7 @@ int render_calibrate_request(const std::string& request_json, const float* pixel
         }
         const std::string pack_dir = find_pack_dir(pack, {camera + "/ecn2/" + stock}, "filmscan.calib.ecn2");
         std::unique_ptr<Ecn2Route> rt =
-            Ecn2Route::load(stock, camera, master, locus, crosstalk, pack_dir, project);
+            Ecn2Route::load(stock, camera, exposure, locus, crosstalk, grey_lift, pack_dir, project);
         std::vector<double> values = before ? std::vector<double>(rt->defaults())
                                             : values_from_dict(*rt, values_json, false);
         std::vector<double> trims(3, 0.0);

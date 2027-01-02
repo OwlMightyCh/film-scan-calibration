@@ -38,7 +38,7 @@ from pathlib import Path
 APP_NAME = "Film Scan"
 BUNDLE_ID = "io.github.owlmightych.filmscan"
 # The bundle's version (CFBundleShortVersionString and app_build.json).
-APP_VERSION = "0.4.10"
+APP_VERSION = "0.4.11"
 # The camera builds on the GitHub release.
 DEFAULT_CAMERAS = (
     "Canon_EOS_R5", "Canon_EOS_R5m2", "Fujifilm_GFX_100", "Nikon_D850",
@@ -122,7 +122,7 @@ NATIVE_DCTLS = {
     "dctl/output/Print Adjustment.dctl":
         "read by route_c41, chart_model and ScanCore Colour/resolve.cpp",
     # route_ecn2.py / ScanCore Ecn2/Route.cpp: ECN-2 Printer Lights control.
-    "dctl/output/Printer Lights ADX16.dctl":
+    "dctl/output/Printer Lights ADX.dctl":
         "read by route_ecn2 and ScanCore Ecn2/Route.cpp; ecn2 calibration and rendering",
 }
 # Project paths copied when the checkout carries them; a missing one does not

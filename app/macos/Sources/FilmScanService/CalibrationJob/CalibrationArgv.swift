@@ -14,7 +14,8 @@ struct CalibrationWorkerArgs {
     var light: String = "daylight"
     var gamma: Double?
     var gain: Double = 0.0
-    var master: Double?
+    var exposure: Double?
+    var greyLift: String?
     var noLocus = false
     var crosstalk = false
     var out: String?
@@ -74,7 +75,9 @@ enum CalibrationArgparse {
         Option(strings: ["--light"], nargs: .one, type: .text, required: false, dest: "light"),
         Option(strings: ["--gamma"], nargs: .one, type: .float, required: false, dest: "gamma"),
         Option(strings: ["--gain"], nargs: .one, type: .float, required: false, dest: "gain"),
-        Option(strings: ["--master"], nargs: .one, type: .float, required: false, dest: "master"),
+        Option(strings: ["--exposure"], nargs: .one, type: .float, required: false, dest: "exposure"),
+        Option(strings: ["--grey-lift"], nargs: .one, type: .text, required: false, dest: "grey-lift",
+               choices: ["aces2", "aces1", "off"]),
         Option(strings: ["--no-locus"], nargs: .flag, type: .text, required: false, dest: "no-locus"),
         Option(strings: ["--crosstalk"], nargs: .flag, type: .text, required: false, dest: "crosstalk"),
         Option(strings: ["--out"], nargs: .one, type: .text, required: false, dest: "out"),
@@ -303,7 +306,8 @@ enum CalibrationArgparse {
                 case "light": args.light = value.stringValue ?? ""
                 case "gamma": args.gamma = value.doubleValue
                 case "gain": args.gain = value.doubleValue ?? 0
-                case "master": args.master = value.doubleValue ?? 0
+                case "exposure": args.exposure = value.doubleValue
+                case "grey-lift": args.greyLift = value.stringValue
                 case "out": args.out = value.stringValue ?? ""
                 case "jobs": args.jobs = value.intValue ?? 0
                 default: break
@@ -413,7 +417,7 @@ enum CalibrationArgparse {
         "--sensor", "SENSOR", "[--paper PAPER]", "--corners", "X,Y", "X,Y", "X,Y",
         "X,Y", "[--window WINDOW]", "[--exclude [EXCLUDE ...]]", "[--light LIGHT]",
         "[--gamma GAMMA]", "[--gain GAIN]",
-        "[--master MASTER]", "[--no-locus]",
+        "[--exposure EXPOSURE]", "[--grey-lift {aces2,aces1,off}]", "[--no-locus]",
         "[--crosstalk]", "[--out OUT]", "[--no-roll-pass]", "[--jobs JOBS]",
         "[--no-batch-jac]", "[--preview-only]",
     ]
@@ -487,8 +491,11 @@ enum CalibrationArgparse {
         lines.append("  --gamma GAMMA         C-41 stocks only (default: the paper's, 1.00 on every")
         lines.append("                        shipped paper)")
         lines.append("  --gain GAIN           C-41 stocks only")
-        lines.append("  --master MASTER       Printer Lights Master density (ECN-2 stocks only,")
-        lines.append("                        default 0)")
+        lines.append("  --exposure EXPOSURE   Printer Lights Exposure in stops (ECN-2 stocks only,")
+        lines.append("                        default: the node's own)")
+        lines.append("  --grey-lift {aces2,aces1,off}")
+        lines.append("                        Printer Lights Grey Lift (ECN-2 stocks only, default:")
+        lines.append("                        the node's own)")
         lines.append("  --no-locus            Locus Stock Off (default: the roll's stock)")
         lines.append("  --crosstalk           ECN-2 only: add the EXPERIMENTAL Density Crosstalk")
         lines.append("                        ADX16 stages")

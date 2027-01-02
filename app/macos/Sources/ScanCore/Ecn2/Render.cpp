@@ -179,51 +179,93 @@ void xt_dctl_f32(float p_R, float p_G, float p_B, const float C[9], bool hold, b
     out[2] = std::fma(db * 0.95f, D_TO_CV, p_B);
 }
 
-// Printer Lights ADX16.dctl in float32 (the compiled DCTL arithmetic).
+float printed_f32(double v, const char* fmt) {
+    // The emitted DCTL literal: print the table value, then take the float32 it names.
+    char buf[64];
+    std::snprintf(buf, sizeof buf, fmt, v);
+    return std::strtof(buf, nullptr);
+}
+
+// printer_lights_dctl.emit_chords in float32: one piecewise-linear lookup,
+// forward (density -> stops) or back, with the emitted branch literals.
+float chord_f32(const Ecn2Series& series, bool forward, float x) {
+    const std::vector<double>& kx = forward ? series.density : series.stops;
+    const std::vector<double>& ky = forward ? series.stops : series.density;
+    const std::size_t n = kx.size();
+    for (std::size_t i = 0; i + 1 < n; ++i) {
+        if (i + 2 < n && !(x <= printed_f32(kx[i + 1], "%.7f"))) continue;
+        const float base = printed_f32(ky[i], "%.7f");
+        float delta;
+        if (kx[i] >= 0.0) delta = x - printed_f32(kx[i], "%.7f");
+        else delta = x + printed_f32(-kx[i], "%.7f");
+        const double slope_d = (ky[i + 1] - ky[i]) / (kx[i + 1] - kx[i]);
+        return std::fma(delta, printed_f32(slope_d, "%.9e"), base);
+    }
+    return 0.0f;
+}
+
+// Printer Lights ADX.dctl in float32 (the compiled DCTL arithmetic): Encoding
+// ADX16, Shadows 0, the route's stock (or Off at stock_index 0) and grey lift.
 void pl_dctl_f32(float p_R, float p_G, float p_B, int stock_index, const Ecn2Route& route,
-                 const double grey[3], float master, float trimR, float trimG, float trimB,
-                 float out[3]) {
+                 float exposure, float trimR, float trimG, float trimB, float out[3]) {
     const float D_TO_CV = 8000.0f / 65535.0f;
     if (stock_index == 0) {
-        if (master == 0.0f && trimR == 0.0f && trimG == 0.0f && trimB == 0.0f) {
+        if (exposure == 0.0f && trimR == 0.0f && trimG == 0.0f && trimB == 0.0f) {
             out[0] = p_R; out[1] = p_G; out[2] = p_B;
             return;
         }
-        out[0] = std::fma((trimR + master) * 1.00f, D_TO_CV, p_R);
-        out[1] = std::fma((trimG + master) * 0.92f, D_TO_CV, p_G);
-        out[2] = std::fma((trimB + master) * 0.95f, D_TO_CV, p_B);
+        if (exposure != 0.0f) {
+            const float ex = exposure * 0.1700000f;
+            out[0] = std::fma((trimR + ex) * 1.00f, D_TO_CV, p_R);
+            out[1] = std::fma((trimG + ex) * 0.92f, D_TO_CV, p_G);
+            out[2] = std::fma((trimB + ex) * 0.95f, D_TO_CV, p_B);
+            return;
+        }
+        out[0] = std::fma(trimR * 1.00f, D_TO_CV, p_R);
+        out[1] = std::fma(trimG * 0.92f, D_TO_CV, p_G);
+        out[2] = std::fma(trimB * 0.95f, D_TO_CV, p_B);
         return;
     }
-    (void)route;
-    const float br = static_cast<float>(grey[0]);
-    const float bg = static_cast<float>(grey[1]);
-    const float bb = static_cast<float>(grey[2]);
-    const float g = std::fma(p_G, 65535.0f, -1520.0f) / (0.92f * 8000.0f);
-    const float gout = g + master;
-    float dr0 = 0.0f, db0 = 0.0f, dr1 = 0.0f, db1 = 0.0f;
-    // The route stores the selected stock's parsed curve; the emitted file's
-    // clamp and segment literals are reproduced by the segment table.
-    for (int e = 0; e < 2; ++e) {
-        const float x = e == 1 ? gout : g;
-        const float h = std::fminf(std::fmaxf(x, static_cast<float>(route.clamp_lo())),
-                                   static_cast<float>(route.clamp_hi()));
-        float hr = x, hb = x;
-        for (const auto& seg : route.dctl_segments()) {
-            if (!seg.has_upper || h <= static_cast<float>(seg.upper)) {
-                const float gprev = static_cast<float>(seg.gi);
-                hr = std::fma(h - gprev, static_cast<float>(seg.sr), static_cast<float>(seg.r0));
-                hb = std::fma(h - gprev, static_cast<float>(seg.sb), static_cast<float>(seg.b0));
-                break;
-            }
-        }
-        if (e == 0) { dr0 = hr - h; db0 = hb - h; }
-        else { dr1 = hr - h; db1 = hb - h; }
+    const Ecn2StockTable& tab = route.stock_table();
+    const float br = static_cast<float>(tab.grey[0]);
+    const float bg = static_cast<float>(tab.grey[1]);
+    const float bb = static_cast<float>(tab.grey[2]);
+    const float gl = static_cast<float>(route.lift());
+    const float sx = exposure + gl;
+    if (!(sx != 0.0f || trimR != 0.0f || trimG != 0.0f || trimB != 0.0f)) {
+        out[0] = std::fma(br * 1.00f, D_TO_CV, p_R);
+        out[1] = std::fma(bg * 0.92f, D_TO_CV, p_G);
+        out[2] = std::fma(bb * 0.95f, D_TO_CV, p_B);
+        return;
     }
-    const float dr = dr1 - dr0;
-    const float db = db1 - db0;
-    out[0] = std::fma((trimR + master + dr + br) * 1.00f, D_TO_CV, p_R);
-    out[1] = std::fma((trimG + master + bg) * 0.92f, D_TO_CV, p_G);
-    out[2] = std::fma((trimB + master + db + bb) * 0.95f, D_TO_CV, p_B);
+    const float cmax = 65535.0f;
+    const float cbase = 1520.0f;
+    const float cden = 8000.0f;
+    float vr = std::fma(p_R, cmax, -cbase) / (1.00f * cden);
+    float vg = std::fma(p_G, cmax, -cbase) / (0.92f * cden);
+    float vb = std::fma(p_B, cmax, -cbase) / (0.95f * cden);
+    const float wr = vr, wg = vg, wb = vb;
+    {
+        const Ecn2Series& sr = tab.series[0];
+        const float st = chord_f32(sr, true, wr);
+        const float su = (st + sx) + trimR / static_cast<float>(sr.slope);
+        if (su != st) vr = chord_f32(sr, false, su);
+    }
+    {
+        const Ecn2Series& sg = tab.series[1];
+        const float st = chord_f32(sg, true, wg);
+        const float su = (st + sx) + trimG / static_cast<float>(sg.slope);
+        if (su != st) vg = chord_f32(sg, false, su);
+    }
+    {
+        const Ecn2Series& sb = tab.series[2];
+        const float st = chord_f32(sb, true, wb);
+        const float su = (st + sx) + trimB / static_cast<float>(sb.slope);
+        if (su != st) vb = chord_f32(sb, false, su);
+    }
+    out[0] = std::fma((br + (vr - wr)) * 1.00f, D_TO_CV, p_R);
+    out[1] = std::fma((bg + (vg - wg)) * 0.92f, D_TO_CV, p_G);
+    out[2] = std::fma((bb + (vb - wb)) * 0.95f, D_TO_CV, p_B);
 }
 
 }  // namespace
@@ -328,7 +370,7 @@ void Ecn2Route::render(const float* px, std::size_t n, const double* trims, cons
 }
 
 std::string Ecn2Route::cc_fail_text(double dk) const {
-    const char* both = crosstalk_ ? "Density Crosstalk ADX16.dctl and Printer Lights ADX16.dctl" : "DCTL";
+    const char* both = crosstalk_ ? "Density Crosstalk ADX16.dctl and Printer Lights ADX.dctl" : "DCTL";
     char buf[512];
     std::snprintf(buf, sizeof buf,
                   "FAIL: max |dD| %.3g D exceeds %.0e D between the compiled %s and the Python emulation.",
@@ -341,12 +383,12 @@ std::string Ecn2Route::cc_pass_text(double dk, std::size_t n) const {
     if (crosstalk_) {
         std::snprintf(buf, sizeof buf,
                       "PASS: max |dD| %.3g D (limit %.0e D) over %d usable patches through the compiled "
-                      "Density Crosstalk ADX16.dctl and Printer Lights ADX16.dctl.",
+                      "Density Crosstalk ADX16.dctl and Printer Lights ADX.dctl.",
                       dk, kCompiledTol, static_cast<int>(n));
     } else {
         std::snprintf(buf, sizeof buf,
                       "PASS: max |dD| %.3g D (limit %.0e D) over %d usable patches through the compiled "
-                      "Printer Lights ADX16.dctl.",
+                      "Printer Lights ADX.dctl.",
                       dk, kCompiledTol, static_cast<int>(n));
     }
     return buf;
@@ -364,8 +406,7 @@ std::optional<double> Ecn2Route::compiled_check(const double* K, std::size_t n, 
         const Ecn2Control& c = control_by_name("stock");
         for (std::size_t i = 0; i < c.ids.size(); ++i) if (c.ids[i] == id) stock_index = static_cast<int>(i);
     }
-    const float master_f = static_cast<float>(master_);
-    const double grey[3] = {grey_[0], grey_[1], grey_[2]};
+    const float exposure_f = static_cast<float>(exposure_);
     // Crosstalk controls.
     float C[9];
     bool xt_layer = basis == RouteBasis::Stock;
@@ -403,7 +444,7 @@ std::optional<double> Ecn2Route::compiled_check(const double* K, std::size_t n, 
             cur[0] = nxt[0]; cur[1] = nxt[1]; cur[2] = nxt[2];
         }
         float got[3];
-        pl_dctl_f32(cur[0], cur[1], cur[2], stock_index, *this, grey, master_f,
+        pl_dctl_f32(cur[0], cur[1], cur[2], stock_index, *this, exposure_f,
                     static_cast<float>(values[0]), static_cast<float>(values[1]),
                     static_cast<float>(values[2]), got);
         for (int c = 0; c < 3; ++c) {

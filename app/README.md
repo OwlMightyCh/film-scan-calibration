@@ -114,11 +114,17 @@ three steps: **Setup**, **Run** and **Results**.
   stock and the camera.
 - **Run** fits the chart patches through the project's Resolve chain.
 - **Results** lists the slider values to set in Resolve. An ECN-2 roll gets
-  Trim R, G and B for the Printer Lights ADX16 DCTL. The release carries its
-  successor, `Printer Lights ADX.dctl`: see [Limitations](#limitations) before
-  entering them there. The info button of a node
+  Trim R, G and B for the project's `Printer Lights ADX.dctl`, with the Locus Stock,
+  Exposure and Grey Lift they were fitted at. The info button of a node
   shows its instructions and defaults. **Diagnostics** holds the fit, the flags
   and the model notes.
+
+An ECN-2 roll gets one node, **Printer Lights ADX**, directly after the
+`Vision3 to ADX16` or `Vision3 to ADX10` table. Set its Encoding to the table in use: the
+trims are densities and serve both. Set Locus Stock, Exposure and Grey Lift to the listed
+values, enter the three trims, then correct the exposure of each frame with Exposure.
+The app fits at Grey Lift ACES 2. For a project with an ACES 1.0 output transform, fit with the
+command-line tool and `--grey-lift aces1`.
 
 A C-41 roll gets three nodes, in this order after the Status M table:
 
@@ -159,7 +165,8 @@ in even light corrects it.
 The app writes `report.html`, `report.json` and `matrix.json` to
 `<roll>/colorchecker_calibration/`, and `matrix_premier.json` for a Kodak stock or
 `matrix_sp3000.json` for a Fujifilm stock. A result of an earlier version keeps its own
-Gamma and tables: run its chart again for the present ones. For a C-41 roll,
+Gamma and tables: run its chart again for the present ones. For an ECN-2 result of version 0.4.10 or
+earlier, the page asks for a new run and offers no values. For a C-41 roll,
 `report.html` also states how strongly the film separates colours against the
 project's model. It is information only, and no value depends on it.
 The project's
@@ -174,8 +181,8 @@ page describes the method, its verification and its limitations.
 - The project's `.cube` tables and DCTLs from its
   [release](https://github.com/OwlMightyCh/film-scan-calibration/releases/latest).
 
-Download `Film-Scan-0.4.10.zip` from the
-[app's release](https://github.com/OwlMightyCh/film-scan-calibration/releases/tag/app-v0.4.10),
+Download `Film-Scan-0.4.11.zip` from the
+[app's release](https://github.com/OwlMightyCh/film-scan-calibration/releases/tag/app-v0.4.11),
 unzip it and move **Film Scan** to Applications. The app is not notarised by
 Apple. On first launch macOS blocks it: open **System Settings > Privacy &
 Security** and choose **Open Anyway**. The app needs no Terminal, Homebrew or
@@ -191,10 +198,8 @@ The C-41 calibration is tested on two Portra 160 rolls and one roll each of
 Portra 800, Gold 200, Fujifilm 400 and Fujifilm 200, all scanned with a Sony a7R III. The
 Gold 200 and Fujifilm 200 chart frames reach a slope limit, so their values may be
 unreliable. The ECN-2 calibration has not been run on a scanned
-Vision3 roll. Version 0.4.10 fits its trims as constant densities and lists a Master
-density, for the former node `Printer Lights ADX16.dctl`. The current node,
-`Printer Lights ADX.dctl`, has no Master density. The trims agree with it at mid-grey
-and differ in the shadows; the command-line tool fits them as the node applies them.
+Vision3 roll. On simulated charts of the four Vision3 stocks, its values equal the
+command-line tool's.
 </details>
 
 <details>

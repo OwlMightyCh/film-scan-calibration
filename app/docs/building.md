@@ -23,7 +23,7 @@ Homebrew or Terminal.
 Get the project and install the Python packages in an environment of their own:
 
 ```bash
-git clone --branch app-v0.4.10 https://github.com/OwlMightyCh/film-scan-calibration.git
+git clone --branch app-v0.4.11 https://github.com/OwlMightyCh/film-scan-calibration.git
 cd film-scan-calibration
 python3 -m venv ~/film-scan-build
 source ~/film-scan-build/bin/activate

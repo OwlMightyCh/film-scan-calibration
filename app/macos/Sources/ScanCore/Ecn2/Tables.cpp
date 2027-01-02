@@ -228,15 +228,18 @@ const char* kLayerNames[3] = {"cyan", "magenta", "yellow"};
 
 }  // namespace
 
-void Ecn2Curve::s_ext(double x, double out[3]) const {
-    double h = x;
-    if (h < g.front()) h = g.front();
-    if (h > g.back()) h = g.back();
-    const double r = np_interp(h, g.data(), R.data(), g.size(), true, R.front(), true, R.back());
-    const double b = np_interp(h, g.data(), B.data(), g.size(), true, B.front(), true, B.back());
-    out[0] = x + r - h;
-    out[1] = x;
-    out[2] = x + b - h;
+double ecn2_chords(double x, const std::vector<double>& kx, const std::vector<double>& ky) {
+    // printer_lights_dctl.chords: i = searchsorted(kx, x, side="left") - 1, clipped.
+    const std::size_t n = kx.size();
+    std::size_t lo = 0, hi = n;
+    while (lo < hi) {
+        const std::size_t mid = lo + (hi - lo) / 2;
+        if (kx[mid] < x) lo = mid + 1;
+        else hi = mid;
+    }
+    std::size_t i = lo == 0 ? 0 : lo - 1;
+    if (i > n - 2) i = n - 2;
+    return ky[i] + (x - kx[i]) * (ky[i + 1] - ky[i]) / (kx[i + 1] - kx[i]);
 }
 
 std::vector<Ecn2Control> ecn2_parse_controls(const std::string& path) {
@@ -313,16 +316,49 @@ std::map<std::string, Ecn2StockTable> ecn2_parse_printer_lights(const std::strin
     const std::string fname = basename(path);
     const std::vector<std::string> lines = split_lines(text);
     static const std::regex legend_re(
-        R"(^//\s+(\d+)\s+Vision3 (\S+)\s+(\d+) knots, support g (-?\d+\.\d+)-(-?\d+\.\d+) D; grey trims R/G/B ([+-]\d+\.\d+)/([+-]\d+\.\d+)/([+-]\d+\.\d+) D\s*$)");
+        R"(^//\s+(\d+)\s+Vision3 (\S+)\s+grey trims R/G/B ([+-]\d+\.\d+)/([+-]\d+\.\d+)/([+-]\d+\.\d+) D\s*$)");
     struct Legend {
-        std::string nk, s0, s1, lr, lg, lb;
+        std::string lr, lg, lb;
     };
     std::map<std::string, Legend> legend;
     for (const std::string& line : lines) {
         std::smatch m;
         if (std::regex_match(line, m, legend_re)) {
-            legend[m[2].str()] = Legend{m[3].str(), m[4].str(), m[5].str(), m[6].str(), m[7].str(), m[8].str()};
+            legend[m[2].str()] = Legend{m[3].str(), m[4].str(), m[5].str()};
         }
+    }
+    static const std::regex series_re(R"(^// series (LS_VISION3_\w+) ([RGB]) (.+)$)");
+    struct SeriesRaw {
+        std::array<std::vector<double>, 3> stops, density;
+        std::array<bool, 3> present{false, false, false};
+    };
+    std::map<std::string, SeriesRaw> series;
+    for (const std::string& line : lines) {
+        std::smatch m;
+        if (!std::regex_match(line, m, series_re)) continue;
+        const std::string& ident = m[1].str();
+        const std::string& ch = m[2].str();
+        const int idx = ch == "R" ? 0 : (ch == "G" ? 1 : 2);
+        SeriesRaw& sr = series[ident];
+        sr.stops[idx].clear();
+        sr.density[idx].clear();
+        sr.present[idx] = true;
+        std::istringstream ss(m[3].str());
+        std::string tok;
+        while (ss >> tok) {
+            const std::size_t colon = tok.find(':');
+            if (colon == std::string::npos) continue;
+            sr.stops[idx].push_back(to_double(tok.substr(0, colon)));
+            sr.density[idx].push_back(to_double(tok.substr(colon + 1)));
+        }
+    }
+    static const std::regex lift_re(
+        R"(if \(stock == (LS_VISION3_\w+) && greylift == (GL_\w+)\) gl = (-?\d+\.\d+(?:e[+-]\d+)?)f;)");
+    std::map<std::string, std::map<std::string, double>> lifts;
+    for (auto it = std::sregex_iterator(text.begin(), text.end(), lift_re);
+         it != std::sregex_iterator(); ++it) {
+        const std::smatch& m = *it;
+        lifts[m[1].str()][m[2].str()] = to_double(m[3].str());
     }
     static const std::regex grey_re(
         R"((?:else )?if \(stock == (LS_VISION3_\w+)\) \{ br = (-?\d+\.\d+(?:e[+-]\d+)?)f; bg = (-?\d+\.\d+(?:e[+-]\d+)?)f; bb = (-?\d+\.\d+(?:e[+-]\d+)?)f; \})");
@@ -333,10 +369,7 @@ std::map<std::string, Ecn2StockTable> ecn2_parse_printer_lights(const std::strin
             greys[m[1].str()] = {to_double(m[2].str()), to_double(m[3].str()), to_double(m[4].str())};
         }
     }
-    static const std::regex clamp_re(
-        R"(h = _fminf\(_fmaxf\(x, (-?\d+\.\d+)f\), (-?\d+\.\d+)f\);)");
-    static const std::regex seg_re(
-        R"((if \(h <= (-?\d+\.\d+)f\) )?\{ hr = (-?\d+\.\d+)f \+ \(h ([+-]) (\d+\.\d+)f\) \* (-?\d+\.\d+e[+-]\d+)f; hb = (-?\d+\.\d+)f \+ \(h [+-] \d+\.\d+f\) \* (-?\d+\.\d+e[+-]\d+)f; \})");
+    static const char* kLiftIds[2] = {"GL_ACES1", "GL_ACES2"};
     const char* stocks[4] = {"50D", "250D", "200T", "500T"};
     std::map<std::string, Ecn2StockTable> out;
     for (const char* key : stocks) {
@@ -346,119 +379,36 @@ std::map<std::string, Ecn2StockTable> ecn2_parse_printer_lights(const std::strin
             throw std::invalid_argument(fmt("%s: stock %s absent from the legend comment", fname.c_str(), k.c_str()));
         }
         const std::string ident = "LS_VISION3_" + id_upper(k);
-        std::vector<std::string> blocks;
-        const std::string needle = "stock == " + ident + ")";
-        std::size_t pos = 0;
-        while ((pos = text.find(needle, pos)) != std::string::npos) {
-            // (?:^|\n)[ \t]*(?:else )?if (stock == IDENT)[ \t]*\n[ \t]*\{
-            const std::size_t line_start = text.rfind('\n', pos) == std::string::npos ? 0 : text.rfind('\n', pos) + 1;
-            const std::string prefix = trim(text.substr(line_start, pos - line_start));
-            if (prefix != "if" && prefix != "if (" && prefix != "else if" && prefix != "else if (") {
-                pos += needle.size();
-                continue;
-            }
-            std::size_t p = pos + needle.size();
-            while (p < text.size() && (text[p] == ' ' || text[p] == '\t')) ++p;
-            if (p >= text.size() || text[p] != '\n') { pos += needle.size(); continue; }
-            ++p;
-            while (p < text.size() && (text[p] == ' ' || text[p] == '\t')) ++p;
-            if (p >= text.size() || text[p] != '{') { pos += needle.size(); continue; }
-            const std::size_t body_start = p + 1;
-            std::size_t q = body_start;
-            std::size_t body_end = std::string::npos;
-            std::size_t close_pos = std::string::npos;
-            while (q < text.size()) {
-                const std::size_t nl = text.find('\n', q);
-                if (nl == std::string::npos) break;
-                std::size_t r = nl + 1;
-                while (r < text.size() && (text[r] == ' ' || text[r] == '\t')) ++r;
-                if (r < text.size() && text[r] == '}') {
-                    body_end = nl;
-                    close_pos = r;
-                    break;
-                }
-                q = nl + 1;
-            }
-            if (body_end == std::string::npos) break;
-            const std::string body = text.substr(body_start, body_end - body_start);
-            if (std::regex_search(body, clamp_re)) blocks.push_back(body);
-            pos = close_pos + 1;
-        }
-        if (blocks.size() != 1) {
-            throw std::invalid_argument(fmt("%s: %d locus blocks in the DCTL", k.c_str(),
-                                            static_cast<int>(blocks.size())));
-        }
-        const std::string& body = blocks[0];
-        std::smatch cm;
-        std::vector<double> g, R, B;
-        double lo = 0.0, hi = 0.0;
-        bool saw_clamp = false;
-        std::size_t last_sr_idx = 0, last_sb_idx = 0;
-        std::vector<double> seg_sr, seg_sb;
-        std::vector<double> seg_upper;
-        std::vector<Ecn2Segment> segs_out;
-        bool first = true;
-        for (auto it = std::sregex_iterator(body.begin(), body.end(), seg_re);
-             it != std::sregex_iterator(); ++it) {
-            const std::smatch& m = *it;
-            const bool has_upper = m[1].matched;
-            const double upper = has_upper ? to_double(m[2].str()) : 0.0;
-            const double r0 = to_double(m[3].str());
-            const std::string sign = m[4].str();
-            const double gabs = to_double(m[5].str());
-            const double gi = sign == "-" ? gabs : -gabs;
-            const double sr = to_double(m[6].str());
-            const double b0 = to_double(m[7].str());
-            const double sb = to_double(m[8].str());
-            seg_upper.push_back(upper);
-            seg_sr.push_back(sr);
-            seg_sb.push_back(sb);
-            g.push_back(gi);
-            R.push_back(r0);
-            B.push_back(b0);
-            last_sr_idx = seg_sr.size() - 1;
-            last_sb_idx = seg_sb.size() - 1;
-            first = false;
-            segs_out.push_back({has_upper, upper, r0, gi, sr, b0, sb});
-        }
-        if (!first) {
-            const std::size_t clpos = body.find("_fminf");
-            if (clpos != std::string::npos) {
-                std::smatch c2;
-                if (std::regex_search(body, c2, clamp_re)) {
-                    lo = to_double(c2[1].str());
-                    hi = to_double(c2[2].str());
-                    saw_clamp = true;
+        auto sit = series.find(ident);
+        bool series_ok = sit != series.end();
+        if (series_ok) {
+            const SeriesRaw& sr = sit->second;
+            for (int c = 0; c < 3 && series_ok; ++c) {
+                if (!sr.present[c] || sr.stops[c].size() < 4 ||
+                    sr.stops[c].size() != sr.density[c].size()) {
+                    series_ok = false;
                 }
             }
         }
-        if (!saw_clamp || g.empty()) {
-            throw std::invalid_argument(fmt("%s: block does not parse", k.c_str()));
+        if (!series_ok) {
+            throw std::invalid_argument(fmt("%s: no neutral series lines for %s", k.c_str(), ident.c_str()));
         }
-        const double dg = hi - g.back();
-        g.push_back(hi);
-        R.push_back(R.back() + dg * seg_sr[last_sr_idx]);
-        B.push_back(B.back() + dg * seg_sb[last_sb_idx]);
-        const Legend& lg = lit->second;
-        if (std::fabs(g.front() - lo) > 1e-9 || static_cast<int>(g.size()) != std::stoi(lg.nk)) {
-            throw std::invalid_argument(fmt("%s: %d knots parsed (clamp low %g vs g[0] %g), legend says %s",
-                                            k.c_str(), static_cast<int>(g.size()), lo, g.front(), lg.nk.c_str()));
-        }
-        if (std::fabs(g.front() - to_double(lg.s0)) > 6e-5 || std::fabs(g.back() - to_double(lg.s1)) > 6e-5) {
-            throw std::invalid_argument(fmt("%s: support %g-%g differs from legend %s-%s",
-                                            k.c_str(), g.front(), g.back(), lg.s0.c_str(), lg.s1.c_str()));
-        }
-        for (std::size_t i = 0; i + 1 < seg_upper.size(); ++i) {
-            if (std::fabs(seg_upper[i] - g[i + 1]) > 1e-6) {
-                throw std::invalid_argument(fmt("%s: segment %d upper bound %g differs from knot %g",
-                                                k.c_str(), static_cast<int>(i), seg_upper[i], g[i + 1]));
+        auto lft = lifts.find(ident);
+        bool lifts_ok = lft != lifts.end() && lft->second.size() == 2;
+        if (lifts_ok) {
+            for (const char* id : kLiftIds) {
+                if (lft->second.find(id) == lft->second.end()) lifts_ok = false;
             }
+        }
+        if (!lifts_ok) {
+            throw std::invalid_argument(fmt("%s: grey lift lines missing for %s", k.c_str(), ident.c_str()));
         }
         auto git = greys.find(ident);
         if (git == greys.end()) {
             throw std::invalid_argument(fmt("%s: no grey trim line for %s", k.c_str(), ident.c_str()));
         }
         const std::array<double, 3>& gt = git->second;
+        const Legend& lg = lit->second;
         const double gl[3] = {to_double(lg.lr), to_double(lg.lg), to_double(lg.lb)};
         if (std::fabs(gt[0] - gl[0]) > 6e-5 || std::fabs(gt[1] - gl[1]) > 6e-5 ||
             std::fabs(gt[2] - gl[2]) > 6e-5) {
@@ -466,15 +416,19 @@ std::map<std::string, Ecn2StockTable> ecn2_parse_printer_lights(const std::strin
                                             k.c_str(), py_list({gt[0], gt[1], gt[2]}).c_str(),
                                             lg.lr.c_str(), lg.lg.c_str(), lg.lb.c_str()));
         }
+        const SeriesRaw& sr = sit->second;
         Ecn2StockTable tab;
-        tab.curve.g = std::move(g);
-        tab.curve.R = std::move(R);
-        tab.curve.B = std::move(B);
         tab.grey = gt;
         tab.id = ident;
-        tab.clamp_lo = lo;
-        tab.clamp_hi = hi;
-        tab.segs = std::move(segs_out);
+        for (int c = 0; c < 3; ++c) {
+            Ecn2Series& es = tab.series[static_cast<std::size_t>(c)];
+            es.stops = sr.stops[static_cast<std::size_t>(c)];
+            es.density = sr.density[static_cast<std::size_t>(c)];
+            es.slope = ecn2_chords(0.5, es.stops, es.density) -
+                       ecn2_chords(-0.5, es.stops, es.density);
+        }
+        tab.lift = lft->second;
+        tab.lift["GL_OFF"] = 0.0;
         out[k] = std::move(tab);
     }
     return out;

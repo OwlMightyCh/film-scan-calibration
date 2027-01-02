@@ -442,10 +442,8 @@ The compiled check needs a C compiler (`cc`).
 
 The macOS app [Film Scan](../app/README.md) does the same calibration in its
 Calibration function, with its own native code. When a slope is at its
-limit, the app shows a warning and still copies the values. App version 0.4.10
-fits the Vision3 trims as constant densities and lists a Master density. The
-current node has no such control, and its trims shrink in the shadows. Both agree at
-mid-grey; for this node, take the values of the command-line tool.
+limit, the app shows a warning and still copies the values. For a Vision3
+roll, the app fits at Exposure 0 and Grey Lift ACES 2.
 
 ## Coverage
 

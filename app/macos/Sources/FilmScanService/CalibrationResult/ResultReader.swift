@@ -140,7 +140,7 @@ public enum CalibrationSettingsText {
         }
         let order = result.route == .string("c41")
             ? ["Print Adjustment", "Density Crosstalk"]
-            : ["Printer Lights ADX16", "Density Crosstalk ADX16"]
+            : ["Printer Lights ADX", "Density Crosstalk ADX16"]
         let titled = result.settings.map { (pluginTitle($0.plugin), $0.entries) }
         var ordered: [(String, [CalibrationResult.SettingEntry])] = []
         for title in order {
@@ -288,7 +288,7 @@ public enum CalibrationResultReader {
             }
             let plugins = [
                 ReadPlugin(key: "density_crosstalk", plugin: "Density Crosstalk ADX16.dctl", controls: xt),
-                ReadPlugin(key: "printer_lights", plugin: "Printer Lights ADX16.dctl", controls: pl),
+                ReadPlugin(key: "printer_lights", plugin: "Printer Lights ADX.dctl", controls: pl),
             ]
             var selected: [ReadPlugin] = []
             for plugin in plugins
@@ -658,7 +658,7 @@ public enum CalibrationResultReader {
                 PythonValue.str(try PythonValue.get(patchValue, "name", .null)),
                 try v3(get("measured_APD")),
                 try v3(get("target_APD")),
-                try v3(get("target_master_APD")),
+                try v3(get("target_node_APD")),
                 try v3(get("corrected_APD")),
                 try v3(get("residual_D")),
                 try f2(get("de_s0")),
@@ -764,9 +764,9 @@ public enum CalibrationResultReader {
         if route == .string("ecn2") {
             return [
                 "#", "Patch", "Measured APD (R G B)", "Target APD (R G B)",
-                "Target through master APD (R G B)",
+                "Target through the node APD (R G B)",
                 "Corrected APD (\(recName), R G B)",
-                "Residual D (corrected - target through master)",
+                "Residual D (corrected - target through the node)",
                 "dE before (S0)", "dE after (\(recName))", "dE " + held,
                 "Flags",
             ]
@@ -874,7 +874,11 @@ public enum CalibrationResultReader {
         }
         let stagesRaw = try PythonValue.get(report, "stages", .null)
         let inputMethod = try PythonValue.get(inputs, "method", .null)
-        let legacy = route == .string("c41") && inputMethod != .string("greys")
+        var legacy = route == .string("c41") && inputMethod != .string("greys")
+        if route == .string("ecn2") {
+            let hasGreyLift = try PythonValue.contains("grey_lift", inputs)
+            legacy = legacy || !hasGreyLift
+        }
         let stagesList = try PythonValue.listOrEmpty(stagesRaw)
         var crosstalk = false
         if route == .string("ecn2") {

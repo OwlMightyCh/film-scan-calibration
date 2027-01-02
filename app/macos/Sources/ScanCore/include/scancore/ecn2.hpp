@@ -63,28 +63,25 @@ struct Ecn2Control {
 
 std::vector<Ecn2Control> ecn2_parse_controls(const std::string& path);
 
-// Locus curve of Printer Lights ADX16.dctl (parse_printer_lights): Curve(g, R, B).
-struct Ecn2Curve {
-    std::vector<double> g, R, B;
-    void s_ext(double x, double out[3]) const;
-    bool supported(double x) const { return x >= g.front() && x <= g.back(); }
-};
-
-struct Ecn2Segment {
-    bool has_upper = false;
-    double upper = 0.0, r0 = 0.0, gi = 0.0, sr = 0.0, b0 = 0.0, sb = 0.0;
+// One channel's neutral series of Printer Lights ADX.dctl: stops from mid-grey
+// against density (APD) at its knots, and the density per stop about mid-grey.
+struct Ecn2Series {
+    std::vector<double> stops, density;
+    double slope = 0.0;
 };
 
 struct Ecn2StockTable {
-    Ecn2Curve curve;
     std::array<double, 3> grey{};
     std::string id;
-    double clamp_lo = 0.0, clamp_hi = 0.0;
-    std::vector<Ecn2Segment> segs;
+    std::array<Ecn2Series, 3> series;    // R, G, B
+    std::map<std::string, double> lift;  // grey lift menu identifier -> stops
 };
 
 // parse_printer_lights(path): keyed by stock key (50D, 250D, 200T, 500T).
 std::map<std::string, Ecn2StockTable> ecn2_parse_printer_lights(const std::string& path);
+
+// printer_lights_dctl.chords: piecewise linear, the end pieces carried on straight.
+double ecn2_chords(double x, const std::vector<double>& kx, const std::vector<double>& ky);
 
 struct Ecn2CrosstalkTable {
     std::array<double, 3> P{}, t{};
@@ -181,8 +178,10 @@ public:
 
     // Throws RouteAbort with the Python SystemExit text for every fail() the
     // constructor reaches, and std::runtime_error for pack/cube read errors.
+    // exposure nullopt and grey_lift empty take the DCTL control defaults.
     static std::unique_ptr<Ecn2Route> load(const std::string& stock, const std::string& camera,
-                                           double master, bool locus, bool crosstalk,
+                                           std::optional<double> exposure, bool locus,
+                                           bool crosstalk, const std::string& grey_lift,
                                            const std::string& pack_dir,
                                            const std::string& project_root);
 
@@ -193,18 +192,14 @@ public:
     const std::string& display_name() const { return pack_.display_name; }
     bool locus() const { return locus_; }
     bool crosstalk() const { return crosstalk_; }
-    double master() const { return master_; }
+    double exposure() const { return exposure_; }
+    const std::string& grey_lift() const { return grey_lift_; }
+    double lift() const { return lift_; }
     const std::array<double, 3>& grey() const { return grey_; }
-    const std::vector<double>& curve_g() const { return curve_.g; }
-    const std::vector<double>& curve_r() const { return curve_.R; }
-    const std::vector<double>& curve_b() const { return curve_.B; }
-    bool has_curve() const { return has_curve_; }
+    const Ecn2StockTable& stock_table() const { return table_; }
     const Ecn2CrosstalkTable& xp() const { return xp_; }
     const std::string& project_root() const { return project_root_; }
     const std::string& pl_dctl_path() const { return pl_dctl_; }
-    const std::vector<Ecn2Segment>& dctl_segments() const { return segs_; }
-    double clamp_lo() const { return clamp_lo_; }
-    double clamp_hi() const { return clamp_hi_; }
     const std::string& xt_dctl_path() const { return xt_dctl_; }
 
     // Control tables: printer lights file order and crosstalk file order.
@@ -250,7 +245,7 @@ public:
     void chain_cv_rows(const double* cv, std::size_t n, const double* trims, bool per_row_trims,
                        const double* xt_C, bool xt_layer, double* out,
                        RouteWorkspace& workspace) const;
-    void master_cv(const double* T, std::size_t n, double* out, RouteWorkspace& workspace) const;
+    void target_cv(const double* T, std::size_t n, double* out, RouteWorkspace& workspace) const;
     void chain_for_values(const double* K, std::size_t n, const double* values, RouteBasis basis,
                           bool clip, double* out, RouteWorkspace& workspace) const;
     void xt_transform_rows(const double* cv, std::size_t n, const double* C, bool layer,
@@ -289,7 +284,6 @@ private:
     Ecn2Route() = default;
     static std::string fval_from_control(const Ecn2Control& c, double value);
     double unenc_channel(double cv, int c) const;
-    void init_curve_and_tables(bool crosstalk);
     void transform_row(const double* cv, const double* trims, double* out) const;
     void apply_xt_row(const double* cv, const double* C, bool layer, double* out) const;
     void make_M(const double* C, bool layer, double* M) const;
@@ -299,12 +293,11 @@ private:
 
     Ecn2Pack pack_;
     std::string stock_, camera_, project_root_, cube_path_, pl_dctl_, xt_dctl_;
-    bool locus_ = true, crosstalk_ = false, has_curve_ = false;
-    double master_ = 0.0;
+    bool locus_ = true, crosstalk_ = false;
+    double exposure_ = 0.0, lift_ = 0.0;
+    std::string grey_lift_;
     std::array<double, 3> grey_{0.0, 0.0, 0.0};
-    Ecn2Curve curve_;
-    std::vector<Ecn2Segment> segs_;
-    double clamp_lo_ = 0.0, clamp_hi_ = 0.0;
+    Ecn2StockTable table_;
     Ecn2CrosstalkTable xp_;
     std::vector<Ecn2Control> pl_controls_, xt_controls_, all_controls_;
     std::vector<RouteControl> control_proxies_;

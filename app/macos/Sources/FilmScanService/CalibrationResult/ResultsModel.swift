@@ -139,7 +139,7 @@ public enum CalibrationResultsModelBuilder {
     static let chartLightBannerTitle = "Chart in tungsten light"
     static let copyWarningText = "These values may be unreliable."
     static let pluginOrderC41 = ["Print Adjustment", "Density Crosstalk"]
-    static let pluginOrderECN2 = ["Printer Lights ADX16", "Density Crosstalk ADX16"]
+    static let pluginOrderECN2 = ["Printer Lights ADX", "Density Crosstalk ADX16"]
     static let tabNames = ["Resolve values", "Diagnostics"]
     static let displayHeaders = ["Stage", "Params", "Patches", "Mean ΔE",
                                  "Held-out ΔE", "Largest error", "Mark"]

@@ -116,7 +116,8 @@ public enum CalibrationJob {
         request["light"] = .string(args.light)
         request["gamma"] = .double(gamma)
         request["gain"] = .double(args.gain)
-        request["master"] = args.master.map { .double($0) } ?? .null
+        request["exposure"] = args.exposure.map { .double($0) } ?? .null
+        request["grey_lift"] = args.greyLift.map { .string("GL_" + $0.uppercased()) } ?? .null
         request["no_locus"] = .bool(args.noLocus)
         request["crosstalk"] = .bool(args.crosstalk)
         request["out"] = .string(outArg)
@@ -183,7 +184,9 @@ public enum CalibrationJob {
         let beforeSpec = CalibrationRenderSpec(
             route: route, stock: args.stock, sensor: args.sensor, paper: args.paper,
             before: true, values: nil, basis: "off", gamma: gamma, gain: args.gain,
-            master: args.master, locus: !args.noLocus, crosstalk: args.crosstalk,
+            exposure: args.exposure,
+            greyLift: args.greyLift.map { "GL_" + $0.uppercased() },
+            locus: !args.noLocus, crosstalk: args.crosstalk,
             project: root, pack: packRoot)
         let chartCheckPath = PyFile.join(outPath, "chart_check.png")
         let chartCheckAccess = CalibrationEnv.accessPath(chartCheckPath, base: base)
@@ -505,7 +508,8 @@ public enum CalibrationJob {
         return CalibrationRenderSpec(
             route: beforeSpec.route, stock: beforeSpec.stock, sensor: beforeSpec.sensor,
             paper: beforeSpec.paper, before: false, values: values, basis: basis,
-            gamma: afterGamma, gain: beforeSpec.gain, master: beforeSpec.master,
+            gamma: afterGamma, gain: beforeSpec.gain, exposure: beforeSpec.exposure,
+            greyLift: beforeSpec.greyLift,
             locus: beforeSpec.locus, crosstalk: beforeSpec.crosstalk,
             project: project, pack: packRoot)
     }

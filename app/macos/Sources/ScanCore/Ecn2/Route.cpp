@@ -320,7 +320,8 @@ std::vector<RouteStage> stages_ecn2(bool crosstalk) {
 }  // namespace
 
 std::unique_ptr<Ecn2Route> Ecn2Route::load(const std::string& stock, const std::string& camera,
-                                           double master, bool locus, bool crosstalk,
+                                           std::optional<double> exposure, bool locus,
+                                           bool crosstalk, const std::string& grey_lift,
                                            const std::string& pack_dir,
                                            const std::string& project_root) {
     static const char* kStocks[4] = {"50D", "250D", "200T", "500T"};
@@ -334,13 +335,12 @@ std::unique_ptr<Ecn2Route> Ecn2Route::load(const std::string& stock, const std::
     route->stock_ = stock;
     route->camera_ = camera;
     route->project_root_ = fs::absolute(fs::path(project_root)).lexically_normal().string();
-    route->pl_dctl_ = join_path(route->project_root_, "dctl/output/Printer Lights ADX16.dctl");
+    route->pl_dctl_ = join_path(route->project_root_, "dctl/output/Printer Lights ADX.dctl");
     route->xt_dctl_ = join_path(route->project_root_, "dctl/experimental/Density Crosstalk ADX16.dctl");
     route->cube_path_ = join_path(route->project_root_,
                                   "builds/" + camera + "/ecn2/Vision3 to ADX16.cube");
     route->pack_ = load_ecn2_pack(pack_dir);
     route->pack_.cube_path = route->cube_path_;
-    route->master_ = master;
     route->locus_ = locus;
     route->crosstalk_ = crosstalk;
 
@@ -367,39 +367,56 @@ std::unique_ptr<Ecn2Route> Ecn2Route::load(const std::string& stock, const std::
         throw RouteAbort("ABORT: " + fmt("Locus Stock %s absent from %s", stock_id.c_str(),
                                           fs::path(route->pl_dctl_).filename().string().c_str()));
     }
-    const Ecn2Control* master_ctl = find_pl("master");
-    const double lo = master_ctl == nullptr ? 0.0 : master_ctl->min;
-    const double hi = master_ctl == nullptr ? 0.0 : master_ctl->max;
-    if (!(lo <= master && master <= hi)) {
-        throw RouteAbort("ABORT: " + fmt("--master %g lies outside the Master density range %g..%g",
-                                          master, lo, hi));
+    const std::string pl_name = fs::path(route->pl_dctl_).filename().string();
+    const Ecn2Control* exposure_ctl = find_pl("exposure");
+    if (exposure_ctl == nullptr) {
+        throw std::runtime_error("control exposure absent from " + pl_name);
     }
-    const double step = master_ctl == nullptr ? 1.0 : master_ctl->step;
-    if (std::fabs(std::nearbyint(master / step) * step - master) > 1e-9) {
-        throw RouteAbort("ABORT: " + fmt("--master %g is not a multiple of the slider step %g",
-                                          master, step));
+    const double exp_value = exposure.has_value() ? *exposure : exposure_ctl->default_value;
+    if (!(exposure_ctl->min <= exp_value && exp_value <= exposure_ctl->max)) {
+        throw RouteAbort("ABORT: " + fmt("--exposure %g lies outside the Exposure range %g..%g stops",
+                                          exp_value, exposure_ctl->min, exposure_ctl->max));
     }
+    if (std::fabs(std::nearbyint(exp_value / exposure_ctl->step) * exposure_ctl->step - exp_value) > 1e-9) {
+        throw RouteAbort("ABORT: " + fmt("--exposure %g is not a multiple of the slider step %g",
+                                          exp_value, exposure_ctl->step));
+    }
+    route->exposure_ = exp_value;
+    const Ecn2Control* lift_ctl = find_pl("greylift");
+    if (lift_ctl == nullptr) {
+        throw std::runtime_error("control greylift absent from " + pl_name);
+    }
+    std::string lift_id;
+    if (!grey_lift.empty()) {
+        lift_id = grey_lift;
+    } else {
+        const long def = static_cast<long>(lift_ctl->default_value);
+        if (def < 0 || static_cast<std::size_t>(def) >= lift_ctl->ids.size()) {
+            throw std::runtime_error("greylift default out of range");
+        }
+        lift_id = lift_ctl->ids[static_cast<std::size_t>(def)];
+    }
+    if (std::find(lift_ctl->ids.begin(), lift_ctl->ids.end(), lift_id) == lift_ctl->ids.end()) {
+        throw RouteAbort("ABORT: " + fmt("Grey Lift %s absent from %s", lift_id.c_str(), pl_name.c_str()));
+    }
+    route->grey_lift_ = lift_id;
     std::map<std::string, Ecn2StockTable> tables;
     try {
         tables = ecn2_parse_printer_lights(route->pl_dctl_);
     } catch (const std::invalid_argument& e) {
-        throw RouteAbort("ABORT: " + fmt("Printer Lights ADX16.dctl: %s", e.what()));
+        throw RouteAbort("ABORT: " + fmt("Printer Lights ADX.dctl: %s", e.what()));
     }
     auto tit = tables.find(stock);
     if (tit == tables.end()) {
-        throw RouteAbort("ABORT: Printer Lights ADX16.dctl: missing stock table");
+        throw RouteAbort("ABORT: Printer Lights ADX.dctl: missing stock table");
     }
+    route->table_ = std::move(tit->second);
     if (route->locus_) {
-        route->curve_ = tit->second.curve;
-        route->grey_ = tit->second.grey;
-        route->segs_ = tit->second.segs;
-        route->clamp_lo_ = tit->second.clamp_lo;
-        route->clamp_hi_ = tit->second.clamp_hi;
-        route->has_curve_ = true;
+        route->grey_ = route->table_.grey;
+        route->lift_ = route->table_.lift.at(route->grey_lift_);
     } else {
-        route->curve_ = Ecn2Curve{};
         route->grey_ = {0.0, 0.0, 0.0};
-        route->has_curve_ = false;
+        route->lift_ = 0.0;
     }
     (void)cube_sensor(route->cube_path_);
     try {
@@ -645,26 +662,28 @@ void Ecn2Route::apply_xt_row(const double* cv, const double* C, bool layer, doub
 }
 
 void Ecn2Route::transform_row(const double* cv, const double* trims, double* out) const {
-    double tr[3];
-    for (int c = 0; c < 3; ++c) tr[c] = trims[c] + grey_[static_cast<std::size_t>(c)];
-    const bool fast = (master_ == 0.0) && (tr[0] == 0.0) && (tr[1] == 0.0) && (tr[2] == 0.0);
-    if (fast) {
-        for (int c = 0; c < 3; ++c) out[c] = cv[c];
+    // printer_lights_dctl.node(cv, stock, trims, 0.0, exposure + lift).
+    const double ex = exposure_ + lift_;
+    if (!locus_) {
+        double d[3];
+        bool any = false;
+        for (int c = 0; c < 3; ++c) {
+            d[c] = trims[c] + ex * 0.17;
+            if (d[c] != 0.0) any = true;
+        }
+        for (int c = 0; c < 3; ++c) {
+            out[c] = any ? cv[c] + d[c] * scale_channel(c) : cv[c];
+        }
         return;
     }
-    double d[3] = {0.0, 0.0, 0.0};
-    if (has_curve_) {
-        const double g = (cv[1] - kEcn2Cv0) / scale_channel(1);
-        const double gn = g + master_;
-        double sgn[3], sg[3];
-        curve_.s_ext(gn, sgn);
-        curve_.s_ext(g, sg);
-        d[0] = (sgn[0] - gn) - (sg[0] - g);
-        d[1] = 0.0;
-        d[2] = (sgn[2] - gn) - (sg[2] - g);
-    }
     for (int c = 0; c < 3; ++c) {
-        out[c] = cv[c] + (((tr[c] + master_) + d[c]) * scale_channel(c));
+        const Ecn2Series& ser = table_.series[static_cast<std::size_t>(c)];
+        const double v = (cv[c] - kEcn2Cv0) / scale_channel(c);
+        const double h = ecn2_chords(v, ser.density, ser.stops);
+        const double u = (h + ex) + trims[c] / ser.slope;
+        double t = 0.0;
+        if (u != h) t = ecn2_chords(u, ser.stops, ser.density) - v;
+        out[c] = cv[c] + (grey_[static_cast<std::size_t>(c)] + t) * scale_channel(c);
     }
 }
 
@@ -687,7 +706,7 @@ void Ecn2Route::chain_cv_rows(const double* cv, std::size_t n, const double* tri
     }
 }
 
-void Ecn2Route::master_cv(const double* T, std::size_t n, double* out, RouteWorkspace& workspace) const {
+void Ecn2Route::target_cv(const double* T, std::size_t n, double* out, RouteWorkspace& workspace) const {
     (void)workspace;
     const double zero[3] = {0.0, 0.0, 0.0};
     for (std::size_t i = 0; i < n; ++i) {
@@ -819,14 +838,14 @@ void Ecn2Route::target_lab(const double* T, double* out, RouteWorkspace& workspa
         const bool ok = std::isfinite(row[0]) && std::isfinite(row[1]) && std::isfinite(row[2]);
         if (!ok) { slots[p] = kRows; continue; }
         slots[p] = count;
-        master_cv(row, 1, buf.data(), workspace);
+        target_cv(row, 1, buf.data(), workspace);
         for (int c = 0; c < 3; ++c) finite_cv[3 * count + static_cast<std::size_t>(c)] = buf[static_cast<std::size_t>(c)];
         ++count;
     }
     RouteWorkspace& ws = workspace;
     ws.ec_lab_.resize(3 * std::max<std::size_t>(count, 1));
     if (count > 0) {
-        // chain_cv(T[ok], zero trims, xt=None) then lab rows; master_cv already applies it.
+        // chain_cv(T[ok], zero trims, xt=None) then lab rows; target_cv already applies it.
         lab_rows_into(finite_cv.data(), count, ws);
     }
     for (std::size_t p = 0; p < kRows; ++p) {

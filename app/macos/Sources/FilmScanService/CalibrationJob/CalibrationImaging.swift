@@ -60,7 +60,8 @@ struct CalibrationRenderSpec {
     let basis: String
     let gamma: Double
     let gain: Double
-    let master: Double?
+    let exposure: Double?
+    let greyLift: String?
     let locus: Bool
     let crosstalk: Bool
     let project: String
@@ -86,7 +87,8 @@ enum CalibrationRender {
         request["before"] = .bool(spec.before)
         request["locus"] = .bool(spec.locus)
         if spec.route == "ecn2" {
-            request["master"] = spec.master.map { CalibrationReportBuilder.jsonNumber($0) } ?? .null
+            request["exposure"] = spec.exposure.map { CalibrationReportBuilder.jsonNumber($0) } ?? .null
+            request["grey_lift"] = spec.greyLift.map { .string($0) } ?? .null
             request["crosstalk"] = .bool(spec.crosstalk)
         } else {
             var master = JSONObject()

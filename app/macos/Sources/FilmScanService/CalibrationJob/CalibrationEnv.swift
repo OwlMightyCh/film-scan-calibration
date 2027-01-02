@@ -227,7 +227,7 @@ struct CalibrationCrosstalkInfo {
 
 enum CalibrationCrosstalk {
     static let node = "Density Crosstalk ADX16 (EXPERIMENTAL)"
-    static let chain = "Vision3 to ADX16.cube -> Density Crosstalk ADX16 -> Printer Lights ADX16 -> ADX (16-bit)"
+    static let chain = "Vision3 to ADX16.cube -> Density Crosstalk ADX16 -> Printer Lights ADX -> ADX (16-bit)"
     static let layerBasis = "per stage: on for S4, S6, S8; off otherwise"
 
     private static let numeric = "-?\\d+\\.\\d+(?:e[+-]\\d+)?"

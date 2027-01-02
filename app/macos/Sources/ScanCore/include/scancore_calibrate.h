@@ -16,8 +16,9 @@ extern "C" {
    reproducing colorchecker_calibration.analysis_main's report.json
    computation fields, printed lines and exit code. request_json is an object
    with the analysis_main arguments with their defaults (roll_dir, chart,
-   stock, sensor, paper, corners, window, exclude, light, gamma, gain, master,
-   no_locus, crosstalk, out, no_roll_pass, jobs, no_batch_jac, preview_only)
+   stock, sensor, paper, corners, window, exclude, light, exposure,
+   grey_lift, gamma, gain, no_locus, crosstalk, out, no_roll_pass, jobs,
+   no_batch_jac, preview_only)
    plus pack (the calibration pack root), project (the engine checkout
    root), base (the folder relative paths resolve against, the job's
    working folder) and jobs_line (the job's "jobs:" report line, said
@@ -66,8 +67,10 @@ int scancore_colour_matrix(const char* request_json,
 
 /* Preview render for height x width float32 linear RGB pixels (interleaved).
    request_json carries route ("c41" or "ecn2"), stock, camera (or sensor),
-   paper, values (control values object), basis ("off" or "stock"), master
-   (ECN-2 Master density, or an object {gamma, gain} for C-41), locus, before
+   paper, values (control values object), basis ("off" or "stock"), exposure
+   (ECN-2 Printer Lights Exposure in stops) and grey_lift (ECN-2 Grey Lift
+   identifier, such as "GL_ACES2"), both optional or null for the node's
+   default, master (an object {gamma, gain} for C-41), locus, before
    (boolean; or phase "before"/"after"), crosstalk (ECN-2), project and pack.
    out_rgb8 receives height x width x 3 bytes, the 8-bit RGB that the route's
    render_before/render_after returns. */

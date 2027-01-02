@@ -19,7 +19,8 @@ struct CalibrationRouteSetup: Sendable {
     /// gamma unless shared contrast moved film contrast into Gamma.
     let targetGamma: Double
     let gain: Double
-    let master: Double
+    let exposure: Double
+    let greyLift: String
     let crosstalk: Bool
     /// colorchecker Setup.basis_label("stock") for C-41; "Layer Basis on"
     /// for ECN-2 with crosstalk.
@@ -147,8 +148,8 @@ struct CalibrationRouteSetup: Sendable {
         }
         return CalibrationRouteSetup(
             kind: .c41, stock: stock, sensor: sensor, paper: paper, locus: locus,
-            gamma: gamma, targetGamma: targetGamma, gain: gain, master: 0.0,
-            crosstalk: false,
+            gamma: gamma, targetGamma: targetGamma, gain: gain, exposure: 0.0,
+            greyLift: "", crosstalk: false,
             basisStockLabel: basisControl.labels[basisIndex],
             printCubePath: printCube, packRoot: packRoot, projectRoot: catalogue.projectRoot)
     }
@@ -178,9 +179,21 @@ struct CalibrationRouteSetup: Sendable {
         guard let stockControl = plMap["stock"], stockControl.ids.contains(stockId) else {
             return nil
         }
-        guard let master = valueOrZero(inputs, "master", 0.0),
-              let masterControl = plMap["master"],
-              withinBounds(master, masterControl) else { return nil }
+        guard let exposure = valueOrZero(inputs, "exposure", 0.0),
+              let exposureControl = plMap["exposure"],
+              withinBounds(exposure, exposureControl),
+              let greyControl = plMap["greylift"] else { return nil }
+        let greyLift: String
+        if let rawLabel = inputs["grey_lift"], rawLabel != .null {
+            let label = PythonValue.str(rawLabel)
+            guard let index = greyControl.labels.firstIndex(of: label),
+                  index < greyControl.ids.count else { return nil }
+            greyLift = greyControl.ids[index]
+        } else {
+            let index = Int(greyControl.defaultValue)
+            guard index >= 0, index < greyControl.ids.count else { return nil }
+            greyLift = greyControl.ids[index]
+        }
         let locus = (inputs["locus"] ?? .bool(true)).isTruthy
         guard let cubeSensor = readCubeSensor(cubePath) else { return nil }
         let sensorValue = cubeSensor.hasPrefix("none") ? "none" : cubeSensor
@@ -205,8 +218,8 @@ struct CalibrationRouteSetup: Sendable {
         }
         return CalibrationRouteSetup(
             kind: .ecn2, stock: stock, sensor: sensor, paper: "", locus: locus,
-            gamma: 1.0, targetGamma: 1.0, gain: 0.0, master: master,
-            crosstalk: crosstalk,
+            gamma: 1.0, targetGamma: 1.0, gain: 0.0, exposure: exposure,
+            greyLift: greyLift, crosstalk: crosstalk,
             basisStockLabel: "Layer Basis on", printCubePath: "", packRoot: packRoot,
             projectRoot: catalogue.projectRoot)
     }
@@ -332,7 +345,8 @@ struct CalibrationRouteSetup: Sendable {
             request["gamma"] = .double(before ? setup.targetGamma : setup.gamma)
             request["gain"] = .double(setup.gain)
         } else {
-            request["master"] = .double(setup.master)
+            request["exposure"] = .double(setup.exposure)
+            request["grey_lift"] = .string(setup.greyLift)
             request["locus"] = .bool(setup.locus)
             request["crosstalk"] = .bool(setup.crosstalk)
         }
@@ -497,7 +511,7 @@ struct CalibrationRouteSetup: Sendable {
                         colours.target = nil
                     }
                 }
-            } else if let apd = patch["target_master_APD"].flatMap({ floatTriple($0) }) {
+            } else if let apd = patch["target_node_APD"].flatMap({ floatTriple($0) }) {
                 colours.target = CalibrationColour.ecn2TargetSRGB(apd, colour)
             }
             out.append(colours)

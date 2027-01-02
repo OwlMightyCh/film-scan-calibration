@@ -213,7 +213,7 @@ enum CalibrationReportPage {
             return xt.merging(pa)
         }
         let pl = try CalibrationControlTable.load(
-            path: path("dctl", "output", "Printer Lights ADX16.dctl"), base: base)
+            path: path("dctl", "output", "Printer Lights ADX.dctl"), base: base)
         guard crosstalk else { return pl }
         let xt = try CalibrationControlTable.load(
             path: path("dctl", "experimental", "Density Crosstalk ADX16.dctl"), base: base)
@@ -275,7 +275,8 @@ enum CalibrationReportPage {
         rows.append(("Sensor", PythonValue.str(inputs["sensor"])))
         rows.append(("Light set", lightText))
         let locusLabel = locusStockLabel(inputs: inputs, ctl: ctl)
-        rows.append(("Printer Lights master", "Master \(F.f2(inputs["master"], digits: 3)), Locus Stock \(locusLabel)"))
+        rows.append(("Printer Lights settings held",
+                     "Exposure \(F.f2(inputs["exposure"], digits: 2)), Grey Lift \(PythonValue.str(inputs["grey_lift"])), Locus Stock \(locusLabel)"))
         if crosstalk {
             let stock = PythonValue.str(inputs["crosstalk_stock"])
             rows.append((CalibrationReportText.ecn2XtNode,
@@ -414,7 +415,7 @@ enum CalibrationReportPage {
             h.append("<h3>\(F.escape(CalibrationReportText.ecn2XtNode)): Density Crosstalk ADX16.dctl</h3>" + F.table(["Control", "Value"], rows))
         }
         let pl = settings["printer_lights"]?.objectValue ?? JSONObject()
-        h.append("<h3>Printer Lights ADX16.dctl</h3>" + F.table(
+        h.append("<h3>Printer Lights ADX.dctl</h3>" + F.table(
             ["Control", "Value"], pl.pairs.map { [F.Cell.text($0.0), .text(PythonValue.str($0.1))] }))
         let sensor = F.escape(inputs["sensor"]?.stringValue ?? "")
         if hasXt {
@@ -429,7 +430,8 @@ enum CalibrationReportPage {
             let abRec = R["n5_lab_ab_recommended"]?.arrayValue ?? []
             let abNeutral = R["n5_lab_ab_neutral_trims"]?.arrayValue ?? []
             let converged = PythonValue.truthy(R["n5_neutral_solve_converged"])
-            let master = F.f2(inputs["master"], digits: 3)
+            let exposure = F.f2(inputs["exposure"], digits: 2)
+            let greyLift = PythonValue.str(inputs["grey_lift"])
             let rows: [[F.Cell]] = [
                 [.text("Trim R / G / B density"),
                  .text("\(F.f2(nt["trimR"], digits: 3)) / \(F.f2(nt["trimG"], digits: 3)) / \(F.f2(nt["trimB"], digits: 3))" + (inRange ? "" : " (outside the slider range)"))],
@@ -440,7 +442,7 @@ enum CalibrationReportPage {
                 [.text("Neutral 5 a*, b* at these trims as entered"),
                  .text("\(F.f2(abNeutral.count > 0 ? abNeutral[0] : nil)), \(F.f2(abNeutral.count > 1 ? abNeutral[1] : nil))" + (converged ? "" : " (solve did not converge)"))],
                 [.text("Conditions"),
-                 .text("this frame's exposure, Master \(master), Locus Stock \(locusStockLabel(inputs: inputs, ctl: ctl))")],
+                 .text("this frame's camera exposure, Exposure \(exposure), Grey Lift \(greyLift), Locus Stock \(locusStockLabel(inputs: inputs, ctl: ctl))")],
             ]
             h.append("<h3>Neutral 5 neutral trims (diagnostic)</h3>" + F.table(["Item", "Value"], rows))
             h.append("<p>\(F.escape(CalibrationReportText.ecn2N5Note))</p>")
@@ -577,15 +579,15 @@ enum CalibrationReportPage {
             }
         } else {
             headers = ["#", "Patch", "Measured APD (R G B)", "Target APD (R G B)",
-                       "Target through master APD (R G B)", "Corrected APD (\(recName), R G B)",
-                       "Residual D (corrected - target through master)",
+                       "Target through the node APD (R G B)", "Corrected APD (\(recName), R G B)",
+                       "Residual D (corrected - target through the node)",
                        "dE before (S0)", "dE after (\(recName))", "dE " + heldOut, "Flags"]
             for item in patches {
                 let p = item.objectValue ?? JSONObject()
                 let flags = (p["flags"]?.arrayValue ?? []).map { PythonValue.str($0) }.joined(separator: " ")
                 rows.append(F.textCells([
                     PythonValue.str(p["number"]), PythonValue.str(p["name"]),
-                    F.f3(p["measured_APD"]), F.f3(p["target_APD"]), F.f3(p["target_master_APD"]),
+                    F.f3(p["measured_APD"]), F.f3(p["target_APD"]), F.f3(p["target_node_APD"]),
                     F.f3(p["corrected_APD"]), F.f3(p["residual_D"]),
                     F.f2(p["de_s0"]), F.f2(p["de_rec"]), F.f2(p["de_loo"]), flags,
                 ]))
