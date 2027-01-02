@@ -519,8 +519,8 @@ Its values do not carry over to node 2 of this chain.
 
 The **ACES route**, called the ADX16 route in the other documents, leads into an ACES
 timeline, for a project that is graded there. One table serves all four stocks. It maps
-the scan to ADX code values (SMPTE ST 2065-3) over Academy Printing Density, the quantity a motion picture printer
-sees through the negative. The ACES output transform renders the image. Keep
+the scan to ADX code values (SMPTE ST 2065-3) over Academy Printing Density, the
+quantity a motion picture printer sees through the negative. The ACES output transform renders the image. Keep
 **Color science** on **DaVinci YRGB**: the ACES Transform node does the conversion.
 
 **The short chain** goes straight from the scan to the display:
@@ -532,9 +532,11 @@ sees through the negative. The ACES output transform renders the image. Keep
 4  ACES Transform                  Input Transform ADX 16 - CSC, Output Transform of the display
 ```
 
-Nodes 1, 2 and 4 alone already give a picture. Add node 3 all the same: it carries the
-grey balance and the brightness of the stock. Without it, 18% grey shows at 6–11% of
-display white through ACES 2.0 SDR, and with a slight colour cast.
+Every chain needs node 3. A scanned roll very likely needs an adjustment of red, green and
+blue before its colours look normal, because the film, its processing and the scanner each
+add an offset. **Trim R/G/B** makes that adjustment. The node also carries the grey
+balance and the brightness of the stock: without it, 18% grey shows at only 6–11% of
+display white through ACES 2.0 SDR.
 
 **To grade in ACES**, replace node 4 by these nodes. With no grade in 4b, they give the same
 picture as node 4 alone:
@@ -554,8 +556,8 @@ ST2084 (1000 nit). Use the same **ACES Version** in 4a and 4c.
 1. In node 3, set **Locus Stock** to the stock of the roll. It is Off at first, and
    Exposure, Shadows, Grey Lift and the trims only work as described below once it is set.
 2. In node 3, set **Grey Lift** to the ACES version of node 4.
-3. Balance the roll with **Trim R/G/B** on something neutral, at a normal exposure. Use
-   the same trims for the whole roll.
+3. Balance the roll with **Trim R/G/B** on something neutral, at a normal exposure.
+   Expect to need this on most rolls. Use the same trims for the whole roll.
 4. Correct each frame with **Exposure**.
 5. Raise **Shadows** if the deep shadows look closed.
 6. For a grade in 4b, first set the timeline color space to ACEScct in **Project Settings
