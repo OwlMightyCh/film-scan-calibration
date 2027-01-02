@@ -213,7 +213,7 @@ documents the program under **Per-roll anchoring** and the engine reference.
 
 ## Resolve node chains
 
-Each process has its own chain, and Vision3 has two. Chains are **not
+Each process has its own chain, and Vision3 has three. Chains are **not
 interchangeable**: the shaper pair, corridor value and table must correspond.
 Every path expects the **anchored linear EXR files** from
 [Scanning a roll](#scanning-a-roll) before node 1. Load each table on a node of
@@ -477,7 +477,37 @@ by design.
 
 ### ECN-2, Kodak Vision3
 
-The **ADX16 route** is the primary Vision3 path into an ACES timeline. One
+The **2393 print route** is the first choice. It prints the negative on a model of
+KODAK VISION Premier Color Print Film 2393 and delivers a finished picture, for SDR
+or for HDR. An exact match to a real 2393 print is not the primary aim: the model
+starts from the data sheet, and the black level, the shadows and the SDR brightness
+are adjusted for a good picture on a display
+([method.md](method.md#the-motion-picture-negatives-three-routes)).
+
+```
+1  Preshaper 3.3.dctl                 linear to density, over the 3.30 corridor
+2  Printer Lights 2393.dctl           Stock = the roll's stock; Print = SDR or HDR; exposure and balance
+3  Vision3 to 2393 Print.cube         the print; one table for SDR and HDR
+4  Projector Lamp PQ.dctl             HDR only: P3-D65 PQ at the chosen brightness
+4  Print Black SDR.dctl               SDR only, OPTIONAL: a deeper black
+```
+
+| Setting | What it means |
+|---|---|
+| **Matching pair** | Nodes 2 and 3 come from the archive of the camera that made the scan, and always go together. Node 2 writes the input scale of node 3, so never switch node 2 off alone |
+| **Stock and Print (node 2)** | `Stock` loads the stock's neutral series and its grey balance. `Print` set to SDR shows 18% grey at 18% of white. Set to HDR it makes the darker, richer print for node 4 |
+| **Exposure (node 2)** | Corrects the exposure of the frame, in stops. Colours keep the balance of a normal exposure. The black of the film moves with it, as in a print |
+| **Trim R/G/B (node 2)** | The balance of the roll, in density at mid-grey. Set them once on a known neutral. Without a grey card, use several things that should be close to neutral: bright clouds, an overcast sky, white cloth. They settle green against magenta well. Warmth stays a judgement by eye, because the light of the scene is part of it |
+| **Shadows (node 2)** | Opens the deep shadows. 1 is the standard amount of each print, 0 the print's own |
+| **Lamp nits (node 4, HDR)** | The brightness of clear film, the lightest tone possible. 18% grey shows at 0.107 of it and scene white near 0.6. It scales every tone alike. 475 is the default; a roll that prints dark can take 1000 on a display that holds it |
+| **Black (node 4)** | Subtracts the light that the print's black still passes, and fades out by mid-grey. 0 keeps the print's own black. Lower it when `Shadows` is below 1 |
+| **One table, two outputs** | Node 3 always gives Display P3 with the sRGB curve. For SDR that is the output. For HDR it is a stage on the way: node 4 turns it into P3-D65, ST 2084. Tag the output so and apply no tone mapping |
+| **Accuracy** | The model rests on data sheets alone. It has been judged by eye on Vision3 250D scanned with a Sony a7R III. No frame has been compared with a real print |
+
+The [ColorChecker calibration](colorchecker.md) fits the trims of the ADX16 route.
+Its values do not carry over to node 2 of this chain.
+
+The **ADX16 route** leads into an ACES timeline, for a project that is graded there. One
 table serves all four stocks, mapping the scan to ADX16 code values (SMPTE ST
 2065-3) over Academy Printing Density, the quantity a motion picture printer
 sees through the negative. After the Academy decode and printer-light trims, a
@@ -502,9 +532,9 @@ transform renders the image.
 | **Accuracy** | Lossy by construction: ColorChecker dE2000 averages 6.3–7.3 after printer-light trims against the scene-linear route, with effective contrast at 0.93–0.99 of scene contrast and a mid-grey channel spread of 9–11%. The scene-linear route below is the model reference for that figure and the choice for graded work. This chain provides its finished rendering |
 | **Print look** | Optional. Enable Resolve's built-in "LMT Kodak 2383 Print Film Emulation" in the ACES timeline after node 4 for a print-through look |
 
-The **scene-linear route** is the secondary, scene-referred path for graded
+The **scene-linear route** is the scene-referred path for graded
 work. Each stock's own table inverts that stock's characteristic curves and
-outputs scene-linear DaVinci Wide Gamut. The two chains fork only at node 2,
+outputs scene-linear DaVinci Wide Gamut. It departs from the ADX16 chain only at node 2,
 and the table must match the scanned stock.
 
 ```
@@ -602,7 +632,7 @@ Stopping before the print stage yields the following in each process:
 | Process | Without print emulation |
 |---|---|
 | **C-41** | Multiplying node 2 by 3.30 gives Status M density, a defined published metric, though not a viewable image. Grading from it is a deliberate choice that leaves inversion and look creation to the colourist |
-| **ECN-2** | Neither route bakes in a print stage. On the ADX16 route, the Academy decode at node 4 lands the negative in ACES, where Resolve's "LMT Kodak 2383 Print Film Emulation" is an optional print look. The scene-linear route delivers the scene at node 2, ready to grade |
+| **ECN-2** | The ADX16 and scene-linear routes carry no print stage. On the ADX16 route, the Academy decode at node 4 lands the negative in ACES, where Resolve's "LMT Kodak 2383 Print Film Emulation" is an optional print look. The scene-linear route delivers the scene at node 2, ready to grade |
 | **E-6** | No print stage exists. Reversal film is viewed directly, so the chain is colorimetric throughout |
 
 ---

@@ -101,7 +101,7 @@ makes the print. Set the balance and the exposure of each frame in node 3, and
 grade after node 5.
 
 - [Colour negative](docs/resolve.md#c-41-colour-negative), with every optional node.
-- [Motion picture negative](docs/resolve.md#ecn-2-kodak-vision3), into an ACES timeline.
+- [Motion picture negative](docs/resolve.md#ecn-2-kodak-vision3), printed on a model of Kodak 2393 print film, for SDR or HDR.
 - [Reversal film](docs/resolve.md#e-6-reversal-film).
 
 New to Resolve? [The guide](docs/resolve.md) opens with how to add a node and load
@@ -189,8 +189,8 @@ The files are 4K HEVC in Display P3, and
 
 A scan enters as linear data. Each table lands it on a published standard: Status M
 density for colour negative film, which then passes through a model of darkroom
-paper, ADX16 for motion picture film and CIE XYZ for reversal film. No stage
-inspects the photograph.
+paper, and CIE XYZ for reversal film. Motion picture film goes through a model of its
+own print film, or to ADX16 for an ACES timeline. No stage inspects the photograph.
 
 <img src="docs/figures/c41-node-plate.jpg" alt="Ten panels of one frame at successive stages: two negatives and six dark positives in small panels, then the bright print and the delivered frame in large ones." width="100%">
 
@@ -201,8 +201,8 @@ and [docs/method.md](docs/method.md) explains why each stage exists.*
 
 ## What is provided
 
-Forty-five tables on a 65³ grid, the DCTL nodes, two converters and the ColorChecker
-calibration. Twenty-one tables read a scan and depend on the camera. The
+Forty-six tables on a 65³ grid, the DCTL nodes, two converters and the ColorChecker
+calibration. Twenty-two tables read a scan and depend on the camera. The
 twenty-four print tables are the same for every camera.
 
 - **Colour negative (C-41)**, twelve stocks: Portra 400, Portra 160, Ektar 100,
@@ -212,14 +212,15 @@ twenty-four print tables are the same for every camera.
   Fujicolor Crystal Archive as in a digital minilab, with this project's light or
   that of an SP-3000 scanner chart of unverified origin.
 - **Reversal (E-6)**: Velvia 100, Velvia 50, Provia 100F and Ektachrome E100/100D.
-- **Motion picture (ECN-2)**: Kodak Vision3 50D, 250D, 200T and 500T, through one
-  shared table into ACES. A second table per stock gives a model estimate of the scene
-  ([the two routes](docs/method.md#the-motion-picture-negatives-two-routes)).
+- **Motion picture (ECN-2)**: Kodak Vision3 50D, 250D, 200T and 500T, printed on a model
+  of Kodak Vision Premier 2393 print film and adjusted for a display. One shared table
+  leads into ACES, and a table per stock gives a model estimate of the scene
+  ([the three routes](docs/method.md#the-motion-picture-negatives-three-routes)).
 
 ## Building for another apparatus
 
 `data/` holds everything the engines require, so a clone rebuilds every table
-without the datasheet PDFs. Another rig needs only the twenty-one scan tables
+without the datasheet PDFs. Another rig needs only the twenty-two scan tables
 rebuilt, from two inputs:
 
 - **The spectrum of the light source**, one measurement per channel. No public
@@ -313,6 +314,17 @@ On the general monochrome build, the maximum error is 0.001 D up to a dye
 density of 2.0 and 0.006 D up to 2.5, rising to 0.30 D by 3.4. A build named to
 a Bayer camera avoids it: 0.0005 D throughout on the a7R III. The
 colour-negative and ADX16 tables are unaffected.
+
+</details>
+
+<details>
+<summary><b>The 2393 print is made for a display, and has not been compared with a real print.</b></summary>
+
+An exact match to a real 2393 print is not the primary aim. The model starts from Kodak's
+data sheet, and a good picture on a display needs adjustments that no print has: a deeper
+black, opened shadows and a brighter SDR print. The sheet leaves the printer's light and
+filters partly open, so the model carries assumptions there. It has been judged by eye on
+Vision3 250D scanned with one camera.
 
 </details>
 

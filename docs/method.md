@@ -6,7 +6,7 @@ where its numbers come from. It is the argument for trusting the tables.
 chains in DaVinci Resolve, and [PROJECT.md](../PROJECT.md) is the exhaustive
 technical reference.
 
-[The pipeline, and what distinguishes it](#the-pipeline-and-what-distinguishes-it) · [The scanning apparatus](#the-scanning-apparatus) · [Why a negative is printed onto paper](#why-a-negative-is-printed-onto-paper) · [The motion picture negative's two routes](#the-motion-picture-negatives-two-routes) · [Provenance of the numbers](#provenance-of-the-numbers)
+[The pipeline, and what distinguishes it](#the-pipeline-and-what-distinguishes-it) · [The scanning apparatus](#the-scanning-apparatus) · [Why a negative is printed onto paper](#why-a-negative-is-printed-onto-paper) · [The motion picture negative's three routes](#the-motion-picture-negatives-three-routes) · [Provenance of the numbers](#provenance-of-the-numbers)
 
 ---
 
@@ -67,20 +67,22 @@ flowchart TD
     B["<b>Roll anchor</b><br/>measure this roll's clear base,<br/>divide it out"] --> C
     C["<b>Shaper</b><br/>linear to density, into a<br/>fixed 0–1 corridor"] --> E{film type}
     E -->|colour negative| D1["<b>Density cube</b><br/>scanner density to<br/>Status M density"]
-    E -->|motion picture negative| D2["<b>Density cube</b><br/>scanner density to ADX16 codes<br/>over Academy Printing Density"]
+    E -->|motion picture negative| D2["<b>Printer lights</b><br/>exposure and balance along<br/>the stock's neutral series"]
     E -->|slide film| D3["<b>Density cube</b><br/>scanner density to<br/>CIE XYZ under D50"]
     D1 --> F["<b>Print emulation</b><br/>expose the negative onto RA-4 paper,<br/>view the print under D50"]
-    D2 --> S["<b>ACES timeline</b><br/>Academy decode of ADX16,<br/>printer-light trims; ready to view"]
+    D2 --> S["<b>Print emulation</b><br/>expose the negative onto 2393<br/>print film, project the print"]
+    S --> H
     D3 --> G["<b>Colorimetric</b><br/>the transparency as seen<br/>on a D50 light table"]
     F --> H["Display P3 / P3-PQ"]
     G --> H
 ```
 
-A secondary route for motion picture negative, omitted from the figure, decodes
-the same scan through the stock's dyes and characteristic curves to the scene,
-delivering scene-linear DaVinci Wide Gamut for graded work. Both Vision3 routes
+Two further routes for motion picture negative are omitted from the figure. One
+maps the scan to ADX16 for an ACES timeline. The other decodes it through the
+stock's dyes and characteristic curves to the scene, delivering scene-linear
+DaVinci Wide Gamut for graded work. The three Vision3 routes
 are set out under
-[The motion picture negative's two routes](#the-motion-picture-negatives-two-routes).
+[The motion picture negative's three routes](#the-motion-picture-negatives-three-routes).
 Three properties distinguish this method from a curve-based workflow.
 
 ### Narrowband illumination
@@ -346,14 +348,44 @@ paper.
 
 ---
 
-## The motion picture negative's two routes
+## The motion picture negative's three routes
 
 Kodak Vision3 is a colour negative with the same coloured couplers and orange
 colouration as still negative stocks. In practice it is scanned far more often
-than printed, though Kodak documents both workflows. Two routes read the scan,
-forking at one node.
+than printed, though Kodak documents both workflows. Three routes read the scan,
+forking after the first node.
 
-The ADX16 route is the primary path. One shared table maps the family to ADX16
+### The print route, the first choice
+
+The print route does for Vision3 what the paper tables do for still negatives: it
+makes the positive the negative was designed for. The model exposes the negative
+onto KODAK VISION Premier Color Print Film 2393 through three printer beams, forms
+the print's three dyes from its published curves, and projects the result. One
+table serves the four stocks of one camera, and no ACES stage follows.
+
+**An exact match to a real 2393 print is not the primary aim.** The data sheet
+gives the starting point: the print's tone scale, its colour and the way its
+dyes mix. A display is seen under other conditions than a cinema screen, and a good
+picture on it needs adjustments that no print has:
+
+- **Brightness.** The SDR print shows 18% grey at 18% of white, as the paper tables
+  do. The HDR print keeps the darker laboratory aim of the data sheet, and the
+  `Lamp` control sets the brightness of the projector.
+- **Shadows.** Print film stops separating deep shadows before the negative does.
+  The printer-lights node eases them into the range the print still separates.
+- **Black.** The densest print still passes some of the projector's light. The last
+  node subtracts that light and fades the correction out by mid-grey. It scales the
+  three channels together, so the print's own colour stays.
+- **Balance.** A trim acts as a change of exposure along the stock's neutral series.
+  It fades out towards the unexposed film, which needs no correction.
+
+`Shadows` and `Black` at 0 give the model of the print without the last two
+adjustments of tone. What the data sheet leaves open, the printer's lamp and
+filters above all, is assumed (PROJECT.md, Known limitations).
+
+### The ADX16 route
+
+The ADX16 route leads into an ACES timeline. One shared table maps the family to ADX16
 code values (SMPTE ST 2065-3) over Academy Printing Density, the quantity a
 motion picture printer sees through the negative, before entering the Academy
 decode with per-channel printer-light trims. Decoded in an ACES timeline, a
@@ -363,7 +395,9 @@ match, its accuracy bound is scored against the scene-referred route as a model
 reference. Resolve's built-in "LMT Kodak 2383 Print Film Emulation" may
 optionally follow the decode for a print-through look.
 
-The scene-referred route is the secondary, per-stock path for graded work. Like
+### The scene-referred route
+
+The scene-referred route is the per-stock path for graded work. Like
 a digital intermediate, it estimates the relative scene exposure implied by
 each stock's characteristic curves under its nominal balance illuminant. Off
 the neutral series, that estimate rests on an assumption the published data

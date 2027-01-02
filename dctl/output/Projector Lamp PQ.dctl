@@ -1,0 +1,62 @@
+// Film Scan Calibration, Copyright (C) 2026 OwlMightyCh
+// https://github.com/OwlMightyCh/film-scan-calibration
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional term, section 7(b): keep the author attribution
+// "Based on Film Scan Calibration by OwlMightyCh" and the address above.
+// No warranty.
+//
+// Projector Lamp PQ.dctl -- shows the 2393 print on an HDR display
+//
+// Place LAST, after "Vision3 to 2393 Print.cube".
+// Input:  the cube's Display P3 (D65, sRGB-encoded), clear film = 1.
+// Output: P3-D65, ST 2084 (PQ), absolute light. No transform after it.
+// Lamp is the luminance of CLEAR FILM in cd/m2. It multiplies every tone alike,
+// as a projector lamp does: contrast and colour ratios of the print stay above
+// mid-grey.
+// Black subtracts the light of the print's film black, 0.0005 of clear film at 1.0,
+// in full at the black and fading out by mid-grey. 0 keeps the print's own black.
+// The pixel's luminance sets one gain for the three channels, so the print's own
+// colour stays and the deep shadows gain no tint and no coloured grain.
+// Lower it with Shadows under 1, or the dark tones sink towards 0.
+// Use with Print = HDR in Printer Lights 2393.dctl: 18% grey shows at 0.107 x Lamp,
+// scene white near 0.6 x Lamp. For SDR, disable this node and set Print to SDR.
+
+DEFINE_UI_PARAMS(lamp, Lamp nits, DCTLUI_SLIDER_FLOAT, 475.0, 50.0, 1000.0, 1.0)
+DEFINE_UI_PARAMS(black, Black, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 2.0, 0.01)
+
+// Gain for a pixel of luminance y: the print's black b goes, fading out by mid-grey g.
+// Below 1.25 b a power curve of equal value and slope runs to 0, so nothing clips.
+__DEVICE__ float black_gain(float y, float b, float g)
+{
+    if (b <= 0.0f || y >= g) return 1.0f;
+    if (y <= 0.0f) return 0.0f;
+    float w = (g - y) / (g - b);
+    float t = 1.25f * b;
+    if (y >= t) return (y - b * w * w) / y;
+    float v = (g - t) / (g - b);
+    float f = t - b * v * v;
+    float n = t * (1.0f + 2.0f * b * v / (g - b)) / f;
+    return f * _powf(y / t, n) / y;
+}
+
+__DEVICE__ float to_linear(float v)
+{
+    float x = _fminf(_fmaxf(v, 0.0f), 1.0f);
+    if (x > 0.04045f) return _powf((x + 0.055f) / 1.055f, 2.4f);
+    return x / 12.92f;
+}
+
+__DEVICE__ float to_pq(float y)
+{
+    float x = _powf(y / 10000.0f, 0.1593017578125f);
+    return _powf((0.8359375f + 18.8515625f * x) / (1.0f + 18.6875f * x), 78.84375f);
+}
+
+__DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p_R, float p_G, float p_B)
+{
+    float r = to_linear(p_R);
+    float g = to_linear(p_G);
+    float b = to_linear(p_B);
+    float k = lamp * black_gain(0.2289746f * r + 0.6917385f * g + 0.0792869f * b, 0.0005f * black, 0.107f);
+    return make_float3(to_pq(r * k), to_pq(g * k), to_pq(b * k));
+}

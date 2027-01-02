@@ -48,7 +48,7 @@ the sheet may still carry one.
 | `Velvia 100.pdf` | Fujifilm | Velvia 100 (RVP100) | AF3-202E | not recorded | `Velvia100_dye_density`, `_datasheet_curves`, `_mtf` |
 | `Velvia 50.pdf` | Fujifilm | Velvia 50 (RVP50) | AF3-0221E2 | not recorded | `Velvia50_dye_density`, `_datasheet_curves`, `_mtf` |
 | `Kodak 2383.pdf` | Kodak | 2383 print film | not recorded | not recorded | nothing; see below |
-| `Kodak 2393.pdf` | Kodak | Vision Premier Color Print Film 2393 | H-1-2393t | Sept 1998 | `Kodak2393_print_film`, `_mtf`; reference data, see below |
+| `Kodak 2393.pdf` | Kodak | Vision Premier Color Print Film 2393 | H-1-2393t | Sept 1998 | `Kodak2393_print_film`, `_mtf`; see below |
 
 `Fujifilm 200.pdf` and `Fujifilm 400.pdf` publish one shared
 spectral-dye-density chart, the same artwork with identical Bézier control
@@ -62,7 +62,8 @@ forms no part of this repository.
 `Kodak 2393.pdf` is traced in full: `Kodak2393_print_film` holds its
 characteristic curves, spectral sensitivities, the three component dye
 densities and the visual neutral they form, in the layout of the paper files.
-It is reference data. No engine reads it and no shipped cube depends on it.
+`engine/ecn2/print2393_engine.py` builds the 2393 print tables from it. The `_mtf`
+file is reference data.
 
 ## Paper, in `paper_datasheet/`
 

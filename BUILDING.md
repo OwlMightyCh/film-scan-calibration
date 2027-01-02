@@ -15,10 +15,11 @@ deliverable of a build: a build is not finished until they have been read.
 | `engine/c41/endura_print_engine.py` | Kodak negative printed on Endura Premier or Portra Endura (SDR) | 14 |
 | `engine/c41/minilab_print_engine.py` | Fujifilm negative through the digital minilab route on Crystal Archive (SDR), two scanner lights | 10 |
 | `engine/reversal/reversal_transform.py` | reversal scanner density to D50 XYZ colorimetric density | 4 |
-| `engine/ecn2/adx_engine.py` | Vision3 scanner density to ADX16 over Academy Printing Density, the primary route | 1 |
+| `engine/ecn2/print2393_engine.py` | Vision3 scanner density printed on Vision Premier 2393, to Display P3, the primary route; also writes its `Printer Lights 2393.dctl` | 1 |
+| `engine/ecn2/adx_engine.py` | Vision3 scanner density to ADX16 over Academy Printing Density | 1 |
 | `engine/ecn2/v3_scene_engine.py` | Vision3 scanner density to scene-linear DaVinci Wide Gamut, per stock | 4 |
 
-Those forty-five are the cubes recorded in `builds/cube_manifest.json`.
+Those forty-six are the cubes recorded in `builds/cube_manifest.json`.
 
 ## C-41 negative: scanner density to Status M
 
@@ -279,8 +280,39 @@ comparison with each stock's own-dye APD and with Annex C.
 
 ## ECN-2 negative
 
-Two routes from the same input point (normalised scanner density, D-min
-excluded, OD/3.30). The ADX16 route is the route for Vision3: a single
+Three routes from the same input point (normalised scanner density, D-min
+excluded, OD/3.30).
+
+### The 2393 print
+
+```
+python3 engine/ecn2/print2393_engine.py [--sensor <camera>]
+```
+
+One run writes two files into the scanner's `ecn2/` folder: `Vision3 to 2393
+Print.cube` and `Printer Lights 2393.dctl`. The DCTL holds each stock's neutral
+series as that scanner reads it, so the two files form a pair. The run needs a C
+compiler (`cc`). It compiles the DCTL, compares it with the engine over 150 settings
+and stops with `ACCEPTANCE FAILED` above 1e-5 or when a rising channel falls.
+
+Read these lines of the report:
+
+- **The sheet against itself**: the print's gradient at the laboratory aim beside
+  Kodak's 2.80, and the visual density of that aim beside 1.0. The chain uses neither.
+- **File against the exact chain**: the error of the table.
+- **One cube + trims vs this stock's own dyes printed direct**: the cost of one table for
+  four stocks.
+- **HDR toe rate** and **SDR film base**: the black of each stock. The run stops when
+  the SDR base falls below the amount that `Print Black SDR.dctl` subtracts.
+- **Highlight tint, one assumption changed at a time**: the spread that the data sheet
+  leaves open.
+
+`Projector Lamp PQ.dctl` and `Print Black SDR.dctl` are hand-written and serve every
+camera. Their black amounts equal `BLACK` and `BLACK_SDR` of the engine.
+
+### ADX16 and the scene
+
+The ADX16 route leads into an ACES timeline: a single
 stock-blind cube on the shared family-average dye basis, landing the scan on
 ADX16 (SMPTE ST 2065-3) code values over Academy Printing Density as the entry
 into the Academy decode `ADX16_to_ACES`; PROJECT.md carries the route's
@@ -392,12 +424,12 @@ the sheet neutral` line is plumbing only.
 `--sensor` presumes a particular camera in front of the film. The default,
 `none`, is a unity response at every wavelength, which makes the scanner
 weights the illuminant alone; that is the canonical monochrome build, and
-naming a body is strictly opt-in. Four engines accept it:
-`c41_statusm_engine.py`, `reversal_transform.py`, `adx_engine.py` and
-`v3_scene_engine.py`. The RA-4 print engines do **not** and need not: their
+naming a body is strictly opt-in. Five engines accept it:
+`c41_statusm_engine.py`, `reversal_transform.py`, `print2393_engine.py`,
+`adx_engine.py` and `v3_scene_engine.py`. The RA-4 print engines do **not** and need not: their
 input domain is normalised Status M density, which the scan cube has already
 delivered, so a print cube is independent of the capture sensor, and a
-per-camera fleet is twenty-one cubes.
+per-camera fleet is twenty-two cubes.
 
 The value is a bare name resolved against `data/cameras/`, so
 `data/cameras/Fujifilm_GFX_100_ssf.json` is named as `Fujifilm_GFX_100`. A
@@ -458,6 +490,7 @@ for s in 50D 250D 200T 500T; do
   python3 engine/ecn2/v3_scene_engine.py --stock "$s" --sensor "$S"
 done
 python3 engine/ecn2/adx_engine.py --sensor "$S"
+python3 engine/ecn2/print2393_engine.py --sensor "$S"
 ```
 
 ### A measured monochrome assembly

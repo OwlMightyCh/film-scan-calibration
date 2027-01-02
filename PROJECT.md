@@ -18,9 +18,13 @@ is named at build time.
 | Family | Stocks | Target |
 |---|---|---|
 | Reversal / E-6 | Velvia 100/50, Provia 100F, Ektachrome E100/100D | D50 white-relative colorimetric density (CIE 1931 2° XYZ): the transparency on a D50 light table |
-| Negative / ECN-2 | Vision3 50D/200T/250D/500T | ADX16 (ST 2065-3) over Academy Printing Density (ST 2065-2), one stock-blind table into an ACES timeline; secondary per-stock scene-linear DaVinci Wide Gamut (D65) |
+| Negative / ECN-2 | Vision3 50D/200T/250D/500T | **print emulation** on Vision Premier 2393 to Display P3 or P3-PQ, the primary route; ADX16 (ST 2065-3) over Academy Printing Density (ST 2065-2), one stock-blind table into an ACES timeline; per-stock scene-linear DaVinci Wide Gamut (D65) |
 | Negative / C-41 | twelve still stocks, Kodak and Fujifilm | Status M density, then RA-4 **print emulation** to Display P3, the sole delivery route |
 
+- **ECN-2, 2393 print.** The negative is printed on a data-sheet model of KODAK
+  VISION Premier 2393 and projected. An exact match to a real 2393 print is not the
+  primary aim. The sheet sets the starting point; the black level, the deep shadows
+  and the SDR brightness are display choices, judged by eye.
 - **ECN-2, ADX16.** Locus Stock applies the stock's grey trims, so a
   datasheet-exposed 18% grey decodes to 0.18 in ACES. The per-channel
   printer-light trims, dialled on a known neutral, absorb the rig and the roll.
@@ -63,7 +67,7 @@ their capture setup inform the apparatus parameters. This pipeline is independen
 | | State |
 |---|---|
 | Reversal | 4 stocks, complete |
-| ECN-2 / Vision3 | ADX16 cube as the route into ACES; 4 per-stock scene-linear cubes as the secondary, scene-referred path |
+| ECN-2 / Vision3 | 2393 print cube as the primary route, SDR and HDR; ADX16 cube as the route into ACES; 4 per-stock scene-linear cubes as the scene-referred path |
 | C-41 | fleet complete at 12 stocks, each with a print emulation |
 | Qualitative use on real film | **passing**: in use, behaving as intended |
 | ColorChecker calibration | experimental model matching; C-41 route tested on six real chart frames, ECN-2 route on synthetic charts only |
@@ -307,7 +311,10 @@ engine/
                                 amounts, scanned through a camera; read by the
                                 ColorChecker calibration
   ecn2/
-    adx_engine.py               the primary ADX16 route into ACES
+    print2393_engine.py         the primary route: the negative printed on Vision
+                                Premier 2393; writes the cube and its Printer
+                                Lights 2393.dctl, checked as compiled C
+    adx_engine.py               the ADX16 route into ACES
     adx_validate.py             scores the ADX16 decode against the scene
                                 engine's model
     annexc_check.py             the dye model against S-2008-002 Annex C
@@ -341,7 +348,8 @@ dctl/             the DCTLs, also release assets. Hand-written except Print
                   Lights ADX16.dctl (engine/ecn2/printer_lights_dctl.py)
   shapers/        Preshaper 3.3 (negative); the 5.0 and 5.25 reversal pairs
   output/         10^-D linearisation, XYZ D50 to DWG, printer lights,
-                  print adjustment, density crosstalk, print shadows
+                  print adjustment, density crosstalk, print shadows,
+                  projector lamp and SDR black of the 2393 print
 app/              Film Scan, the macOS app: conversion and the ColorChecker
                   calibration in one window, in native code; app/README.md
 film_datasheet/   manufacturer datasheets: publisher copyright, NOT
@@ -732,7 +740,22 @@ build) → the cube, on its own node, tetrahedral → `Postshaper 5.0.dctl` (or
   transparency illuminator (1270 cd/m², roughly 800 nits through a typical
   0.2 D base), the node's OutputGain is the control, set per stock and roll.
 
-**ECN-2, ADX16 (the route):** anchored EXR → `Preshaper 3.3.dctl` →
+**ECN-2, 2393 print (the primary route):** anchored EXR → `Preshaper 3.3.dctl` →
+`Printer Lights 2393.dctl` → `Vision3 to 2393 Print.cube`, both from the scanner's
+`ecn2/` folder → HDR: `Projector Lamp PQ.dctl`; SDR: `Print Black SDR.dctl` (optional)
+→ the grade.
+
+- The lights come BEFORE the cube. Their output scale, (density + 0.30) / 3.60, is the
+  cube's input scale, so neither runs without the other. The room below zero carries
+  printer lights stronger than the film base passes.
+- One cube serves SDR and HDR. `Print` = SDR places 18% grey at 0.18 of clear film.
+  HDR adds one fixed light that places it at 0.107, the sheet's laboratory aim.
+- The pair belongs to one scanner: the neutral series of the released builds differ by
+  up to 0.06 D at the ends.
+- After `Projector Lamp PQ.dctl` the signal is P3-D65 ST 2084 in absolute light. No
+  tone mapping follows.
+
+**ECN-2, ADX16 (into ACES):** anchored EXR → `Preshaper 3.3.dctl` →
 `builds/monochrome/ecn2/Vision3 to ADX16.cube` → `Printer Lights ADX16.dctl` →
 ADX decode (input colour space ADX (16-bit), `CSC.Academy.ADX16_to_ACES`) →
 the ACES timeline.
@@ -780,7 +803,7 @@ the ACES timeline.
 - A print-through look is optional: Resolve's "LMT Kodak 2383 Print Film
   Emulation" after the decode.
 
-**ECN-2, scene-linear (secondary, for graded work):** anchored EXR →
+**ECN-2, scene-linear (for graded work):** anchored EXR →
 `Preshaper 3.3.dctl` → the stock's own `Vision3 <Stock> to Scene DWG.cube`
 under `builds/monochrome/ecn2/` → CST (DaVinci Wide Gamut / Linear → timeline)
 → the grade.
@@ -1801,9 +1824,54 @@ D-max ±0.0001 D at 4.31 D). The merged-frame path gives anchors identical to
 the TIFF path. The picker is verified headlessly. The absolute D-min of a real
 roll has no independent check (register #6).
 
+### `print2393_engine.py`
+
+The ECN-2 branch's primary route. It prints the negative on a model of KODAK VISION
+Premier 2393 and projects the print. An exact match to a real 2393 print is not the
+primary aim: a display needs a deeper black, opened shadows and a brighter SDR print,
+and these are choices made by eye. One run writes `Vision3 to 2393 Print.cube` and
+its `Printer Lights 2393.dctl` for one scanner. Inputs:
+`data/films/Kodak2393_print_film.json`, the Vision3 family dyes and each stock's
+curves, and the light-source spectrum, times the sensor when named.
+
+The chain: scan density → family dye amounts → negative spectral density → three
+printer beams onto the 2393 layers → 2393 dye amounts, from the three Status A curves
+solved together → projection at 5400 K against clear film → CAT02 to D65 → Display P3.
+
+**The lights node** works on the stock's own neutral series, each channel alone.
+
+- Exposure and the trims move the density along the series, in stops. A trim is worth
+  its density at mid-grey and fades out at the film base.
+- Shadows eases the series below 1 stop under grey. SDR uses one rate for the four
+  stocks. HDR uses one rate per stock, which places the lowest channel of the film base
+  at 0.0005 of clear film.
+
+**The black** goes after the cube. With luminance Y, black b and mid-grey g (b = 0.0005,
+g = 0.107 in HDR; b = 0.0021, g = 0.18 in SDR), the three channels take one gain F(Y)/Y:
+
+```
+F(Y) = Y - b ((g - Y) / (g - b))^2     for Y < g;  F(Y) = Y from g up
+```
+
+Below 1.25 b a power curve of equal value and slope runs to 0. One gain keeps the
+print's own colour. A subtraction on each channel alone empties one channel first,
+which tints the black and colours the grain.
+
+| self-report, a7R III build | figure |
+|---|---|
+| print gradient at the laboratory aim, R/G/B (Kodak H-61B: 2.80) | 3.50 / 3.00 / 3.06 |
+| visual density of that aim (sheet: 1.0) | 1.018 |
+| table against the exact chain, dye 0–1.6 | ΔE2000 0.051 mean, 0.48 max |
+| one table for four stocks against each stock's own dyes, ColorChecker | ΔE2000 0.11–0.21 mean, 0.41 max |
+| frame exposed ±2 stops and corrected, ColorChecker, 50D and 250D | ΔE2000 0.17–0.54 mean, 2.22 max |
+| compiled lights node against the engine, 150 settings | 2.5e-7 |
+
+The first two rows are sheet quantities the chain does not use. The rest measure the
+program against its own model. No row compares it with a real print.
+
 ### `adx_engine.py`
 
-The ECN-2 branch's primary route, and the only route by which the ADX16 cube is
+The ECN-2 branch's route into ACES, and the only route by which the ADX16 cube is
 regenerated. It writes and validates
 `builds/monochrome/ecn2/Vision3 to ADX16.cube` at DMAX 3.30, shared with
 `Preshaper 3.3.dctl`. Its scan side is the LED, times the sensor when named,
@@ -2198,7 +2266,7 @@ manufacturer. **None of the twelve has a measured validation.**
 
 ```
 builds/monochrome/  the monochrome scan tables, one folder per route;
-                    a camera build builds/<Body>/ holds the same 21 names
+                    a camera build builds/<Body>/ holds the same 22 names
 
 builds/monochrome/reversal/      engine/reversal/reversal_transform.py;
                                  narrowband, DMAX 5.0, 65^3
@@ -2277,16 +2345,17 @@ dctl/ (also release assets)
                                  engine/c41/print_shadows_check.py
 ```
 
-**Shipped total:** 12 Status M cubes + 24 print cubes + 4 reversal cubes +
-1 Vision3 ADX16 cube + 4 Vision3 scene cubes = 45 .cube files from the live
-engines, the set the manifest records. The seven Bayer camera builds and the
-sensor-specific monochrome build add 21 scan
-cubes each, 168 in all, for 213 on the release. No analytic transform DCTL is
-generated on either path.
+**Shipped total:** 12 Status M cubes + 24 print cubes + 4 reversal cubes + 1
+Vision3 2393 print cube + 1 Vision3 ADX16 cube + 4 Vision3 scene cubes = 46
+.cube files from the live engines, the set the manifest records. The seven Bayer
+camera builds and the sensor-specific monochrome build add 22 scan cubes each,
+176 in all, for 222 on the release. No analytic transform DCTL is generated on
+either path.
 
 - **Release layout.** cube_manifest.json and the DCTLs are files of their own.
-  `print.7z` holds the 24 print cubes, `monochrome.7z` the 21 monochrome scan
-  cubes, and one archive per named build its 21. The 5.0 shaper pair serves
+  `print.7z` holds the 24 print cubes, `monochrome.7z` the 22 monochrome scan
+  cubes, and one archive per named build its 22. Each scan archive also holds its
+  `Printer Lights 2393.dctl`. The 5.0 shaper pair serves
   `monochrome.7z` and `QHYCCD_QHY600M-PH.7z`, the 5.25 pair every Bayer
   camera archive.
 - **No scene-referred landing on the C-41 path.** The print branch needs no
@@ -3430,6 +3499,22 @@ spectra stop at 400 and 700 nm and the viewing integral runs from 380 to
 density in the unmeasured bands, on Portra 400 / Endura Premier the black sits
 at 2.24 D at du′v′ 0.039 against 2.27 D at 0.005. Each scenario re-solves the
 grey lock: a sensitivity envelope.
+
+**The 2393 print has no measured check.** An exact match to a real print is not the
+primary aim, and none has been compared. The model carries these limits:
+
+- **The sheet leaves the printer open.** It gives no lamp spectrum, no printer
+  filters and no projector. Each is one point of a bracket; the engine prints the
+  highlight tint for the alternatives.
+- **Layer speed is uncheckable.** The sheet's sensitivity and characteristic charts
+  cannot be compared, because its sensitometer filter has no published spectrum.
+- **A true density offset is no exposure error.** The trims act as exposure and fade
+  out at the film base. Fog or a wrong roll anchor needs a correction in the anchor.
+- **Below −4.5 stops** each stock's neutral series continues as a straight line.
+  Exposure and trims move the black of the film there.
+- **Shadows and Black are separate controls.** No node after the cube can know the
+  `Shadows` setting. `Black` at 1 with `Shadows` near 0 sinks the darkest tones.
+- **Judged by eye on one stock and one camera**, Vision3 250D on a Sony a7R III.
 
 **Pro 400H's fourth sensitivity layer is not modelled.** Its chart shows a
 dashed "Cyan Sensitive Layer" between green and red. Every digitiser assumes

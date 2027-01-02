@@ -1,0 +1,59 @@
+// Film Scan Calibration, Copyright (C) 2026 OwlMightyCh
+// https://github.com/OwlMightyCh/film-scan-calibration
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional term, section 7(b): keep the author attribution
+// "Based on Film Scan Calibration by OwlMightyCh" and the address above.
+// No warranty.
+//
+// Print Black SDR.dctl -- a deeper black for the SDR 2393 print, optional
+//
+// Place LAST, after "Vision3 to 2393 Print.cube", with
+// Print = SDR in Printer Lights 2393.dctl. For HDR use Projector Lamp PQ.dctl.
+// Input and output: Display P3 (D65, sRGB-encoded), clear film = 1.
+// Black subtracts the light of the print's film black, 0.0021 of clear film at 1.0,
+// in full at the black and fading out by mid-grey.
+// The pixel's luminance sets one gain for the three channels, so the print's own
+// colour stays and the deep shadows gain no tint and no coloured grain.
+// 0 changes nothing. It darkens the deep shadows; Shadows in Printer Lights 2393
+// opens them again. Lower it with Shadows under 1, or the dark
+// tones sink towards 0.
+
+DEFINE_UI_PARAMS(black, Black, DCTLUI_SLIDER_FLOAT, 1.0, 0.0, 2.0, 0.01)
+
+// Gain for a pixel of luminance y: the print's black b goes, fading out by mid-grey g.
+// Below 1.25 b a power curve of equal value and slope runs to 0, so nothing clips.
+__DEVICE__ float black_gain(float y, float b, float g)
+{
+    if (b <= 0.0f || y >= g) return 1.0f;
+    if (y <= 0.0f) return 0.0f;
+    float w = (g - y) / (g - b);
+    float t = 1.25f * b;
+    if (y >= t) return (y - b * w * w) / y;
+    float v = (g - t) / (g - b);
+    float f = t - b * v * v;
+    float n = t * (1.0f + 2.0f * b * v / (g - b)) / f;
+    return f * _powf(y / t, n) / y;
+}
+
+__DEVICE__ float to_linear(float v)
+{
+    float x = _fmaxf(v, 0.0f);
+    if (x > 0.04045f) return _powf((x + 0.055f) / 1.055f, 2.4f);
+    return x / 12.92f;
+}
+
+__DEVICE__ float to_code(float y)
+{
+    if (y > 0.0031308f) return 1.055f * _powf(y, 1.0f / 2.4f) - 0.055f;
+    return 12.92f * y;
+}
+
+__DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p_R, float p_G, float p_B)
+{
+    float r = to_linear(p_R);
+    float g = to_linear(p_G);
+    float b = to_linear(p_B);
+    float k = black_gain(0.2289746f * r + 0.6917385f * g + 0.0792869f * b, 0.0021f * black, 0.18f);
+    if (k == 1.0f) return make_float3(p_R, p_G, p_B);
+    return make_float3(to_code(r * k), to_code(g * k), to_code(b * k));
+}
