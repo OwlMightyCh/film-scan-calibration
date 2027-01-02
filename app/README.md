@@ -157,7 +157,9 @@ in even light corrects it.
 The app writes `report.html`, `report.json` and `matrix.json` to
 `<roll>/colorchecker_calibration/`, and `matrix_premier.json` for a Kodak stock or
 `matrix_sp3000.json` for a Fujifilm stock. A result of an earlier version keeps its own
-Gamma and tables: run its chart again for the present ones.
+Gamma and tables: run its chart again for the present ones. For a C-41 roll,
+`report.html` also states how strongly the film separates colours against the
+project's model. It is information only, and no value depends on it.
 The project's
 [ColorChecker calibration](../docs/colorchecker.md)
 page describes the method, its verification and its limitations.
@@ -170,8 +172,8 @@ page describes the method, its verification and its limitations.
 - The project's `.cube` tables and DCTLs from its
   [release](https://github.com/OwlMightyCh/film-scan-calibration/releases/latest).
 
-Download `Film-Scan-0.4.9.zip` from the
-[app's release](https://github.com/OwlMightyCh/film-scan-calibration/releases/tag/app-v0.4.9),
+Download `Film-Scan-0.4.10.zip` from the
+[app's release](https://github.com/OwlMightyCh/film-scan-calibration/releases/tag/app-v0.4.10),
 unzip it and move **Film Scan** to Applications. The app is not notarised by
 Apple. On first launch macOS blocks it: open **System Settings > Privacy &
 Security** and choose **Open Anyway**. The app needs no Terminal, Homebrew or

@@ -232,7 +232,7 @@ No setting, flag or recommendation reads it.
 
 Daylight from D50 to D75 or light source A moves the first figure by 0.04 at most. Without the black patch
 Fujifilm 400 falls from 1.83 to 1.52, on five patches. The report of the
-macOS app carries the same line after version 0.4.9.
+macOS app carries the same line.
 
 ### Colour matrix: node 3
 

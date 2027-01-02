@@ -59,7 +59,7 @@ Use one of two converters. Both write linear EXR files with the film base set to
 1.0. A negative still looks like a negative at this point.
 
 - **[Film Scan](app/README.md)**, the macOS app
-  ([download](https://github.com/OwlMightyCh/film-scan-calibration/releases/tag/app-v0.4.9)).
+  ([download](https://github.com/OwlMightyCh/film-scan-calibration/releases/tag/app-v0.4.10)).
   Open the folder of raw files, mark the clear film base and convert. It serves
   cameras with a colour filter array.
 - **The Python scripts**, run from a copy of this repository. They ask for what they

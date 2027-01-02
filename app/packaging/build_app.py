@@ -38,7 +38,7 @@ from pathlib import Path
 APP_NAME = "Film Scan"
 BUNDLE_ID = "io.github.owlmightych.filmscan"
 # The bundle's version (CFBundleShortVersionString and app_build.json).
-APP_VERSION = "0.4.9"
+APP_VERSION = "0.4.10"
 # The camera builds on the GitHub release.
 DEFAULT_CAMERAS = (
     "Canon_EOS_R5", "Canon_EOS_R5m2", "Fujifilm_GFX_100", "Nikon_D850",
