@@ -114,7 +114,9 @@ three steps: **Setup**, **Run** and **Results**.
   stock and the camera.
 - **Run** fits the chart patches through the project's Resolve chain.
 - **Results** lists the slider values to set in Resolve. An ECN-2 roll gets
-  Trim R, G and B for the Printer Lights ADX16 DCTL. The info button of a node
+  Trim R, G and B for the Printer Lights ADX16 DCTL. The release carries its
+  successor, `Printer Lights ADX.dctl`: see [Limitations](#limitations) before
+  entering them there. The info button of a node
   shows its instructions and defaults. **Diagnostics** holds the fit, the flags
   and the model notes.
 

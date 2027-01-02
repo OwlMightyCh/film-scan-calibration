@@ -78,7 +78,7 @@ flowchart TD
 ```
 
 Two further routes for motion picture negative are omitted from the figure. One
-maps the scan to ADX16 for an ACES timeline. The other decodes it through the
+maps the scan to ADX16 or ADX10 for an ACES timeline. The other decodes it through the
 stock's dyes and characteristic curves to the scene, delivering scene-linear
 DaVinci Wide Gamut for graded work. The three Vision3 routes
 are set out under
@@ -387,13 +387,28 @@ filters above all, is assumed (PROJECT.md, Known limitations).
 
 The ADX16 route leads into an ACES timeline. One shared table maps the family to ADX16
 code values (SMPTE ST 2065-3) over Academy Printing Density, the quantity a
-motion picture printer sees through the negative, before entering the Academy
-decode with per-channel printer-light trims. Decoded in an ACES timeline, a
-datasheet-exposed 18% grey lands at 0.18, and the ACES output transform renders
-the image. A second table carries the same densities as ADX10 code values. Because that decode assumes a reference film the stock does not
-match, its accuracy bound is scored against the scene-referred route as a model
-reference. Resolve's built-in "LMT Kodak 2383 Print Film Emulation" may
-optionally follow the decode for a print-through look.
+motion picture printer sees through the negative. A second table carries the same
+densities as ADX10 code values, and the picture is the same. The printer-lights node
+then sets balance and exposure, the Academy decode brings the image into ACES, and the
+ACES output transform renders it. No print film is simulated.
+
+- **Exposure.** The three layers of Vision3 do not rise equally with exposure. One
+  density on all channels would turn an overexposed frame green-cyan. The node moves
+  each channel along the stock's own neutral series instead, so a corrected frame keeps
+  its colours and the unexposed film stays close to black.
+- **Balance.** A trim acts as a change of exposure on the same series. It shrinks
+  towards the unexposed film, where a part of it is left.
+- **Brightness.** A datasheet-exposed 18% grey decodes to 0.18 in ACES, which the ACES
+  output transform shows at about 10% of display white. `Grey Lift` adds the stops that
+  show it at 18%, and its Off setting leaves the grey at 0.18.
+- **Shadows.** The ACES output transform squeezes the deep shadows. `Shadows` can open
+  them before it, a choice by eye.
+
+The Academy decode assumes a reference film the stock does not match, so the route's
+accuracy bound is scored against the scene-referred route as a model reference. The
+exposure correction is checked on the model only: no measured exposure bracket of
+Vision3 exists. Resolve's built-in "LMT Kodak 2383 Print Film Emulation" may optionally
+follow the decode for a print-through look.
 
 ### The scene-referred route
 

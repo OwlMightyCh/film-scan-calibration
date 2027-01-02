@@ -26,9 +26,10 @@ is named at build time.
   primary aim. The sheet sets the starting point; the black level, the deep shadows
   and the SDR brightness are display choices, judged by eye.
 - **ECN-2, ADX16.** Locus Stock applies the stock's grey trims, so a
-  datasheet-exposed 18% grey decodes to 0.18 in ACES. The per-channel
+  datasheet-exposed 18% grey decodes to 0.18 in ACES. Grey Lift, on by default, adds
+  the stops that show it at 18% of display white. The per-channel
   printer-light trims, dialled on a known neutral, absorb the rig and the roll.
-  The ACES output transform sets the display brightness. Resolve's built-in
+  Resolve's built-in
   "LMT Kodak 2383 Print Film Emulation" may follow.
 - **ECN-2, scene route.** A per-stock, model-based estimate of relative scene
   exposure from the stock's own characteristic curves, and the path for graded

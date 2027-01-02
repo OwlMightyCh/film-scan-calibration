@@ -101,7 +101,7 @@ makes the print. Set the balance and the exposure of each frame in node 3, and
 grade after node 5.
 
 - [Colour negative](docs/resolve.md#c-41-colour-negative), with every optional node.
-- [Motion picture negative](docs/resolve.md#ecn-2-kodak-vision3), printed on a model of Kodak 2393 print film, for SDR or HDR.
+- [Motion picture negative](docs/resolve.md#ecn-2-kodak-vision3), printed on a model of Kodak 2393 print film, for SDR or HDR, or taken into ACES.
 - [Reversal film](docs/resolve.md#e-6-reversal-film).
 
 New to Resolve? [The guide](docs/resolve.md) opens with how to add a node and load
@@ -190,7 +190,7 @@ The files are 4K HEVC in Display P3, and
 A scan enters as linear data. Each table lands it on a published standard: Status M
 density for colour negative film, which then passes through a model of darkroom
 paper, and CIE XYZ for reversal film. Motion picture film goes through a model of its
-own print film, or to ADX16 for an ACES timeline. No stage inspects the photograph.
+own print film, or to ADX16 or ADX10 for an ACES timeline. No stage inspects the photograph.
 
 <img src="docs/figures/c41-node-plate.jpg" alt="Ten panels of one frame at successive stages: two negatives and six dark positives in small panels, then the bright print and the delivered frame in large ones." width="100%">
 
@@ -214,7 +214,8 @@ twenty-four print tables are the same for every camera.
 - **Reversal (E-6)**: Velvia 100, Velvia 50, Provia 100F and Ektachrome E100/100D.
 - **Motion picture (ECN-2)**: Kodak Vision3 50D, 250D, 200T and 500T, printed on a model
   of Kodak Vision Premier 2393 print film and adjusted for a display. One shared table,
-  in ADX16 and ADX10, leads into ACES, and a table per stock gives a model estimate of the scene
+  in ADX16 and ADX10, leads into ACES, and a table per stock gives a model estimate of
+  the scene
   ([the three routes](docs/method.md#the-motion-picture-negatives-three-routes)).
 
 ## Building for another apparatus
@@ -313,7 +314,7 @@ second physical camera has scanned film through the chain.
 On the general monochrome build, the maximum error is 0.001 D up to a dye
 density of 2.0 and 0.006 D up to 2.5, rising to 0.30 D by 3.4. A build named to
 a Bayer camera avoids it: 0.0005 D throughout on the a7R III. The
-colour-negative and ADX16 tables are unaffected.
+colour-negative and ADX tables are unaffected.
 
 </details>
 
@@ -325,6 +326,16 @@ data sheet, and a good picture on a display needs adjustments that no print has:
 black, opened shadows and a brighter SDR print. The sheet leaves the printer's light and
 filters partly open, so the model carries assumptions there. It has been judged by eye on
 Vision3 250D scanned with one camera.
+
+</details>
+
+<details>
+<summary><b>The ACES route for Vision3 is lossy, and its exposure control is checked on the model only.</b></summary>
+
+The Academy decode assumes a reference film that Vision3 does not match. Against the
+scene tables, a ColorChecker differs by ΔE2000 6.3–7.3 on average after the trims.
+`Exposure`, `Grey Lift` and the trims follow the datasheet's neutral series. No measured
+exposure bracket of Vision3 exists to test them.
 
 </details>
 

@@ -334,6 +334,11 @@ The route follows the shipped chain from the anchored EXR: `Preshaper
 `Printer Lights ADX.dctl`, then the ADX (16-bit) input transform into ACES. The trims are
 densities, so the same values serve the ADX10 chain.
 
+In Resolve, set `Locus Stock`, `Exposure` and `Grey Lift` of that node to the values in
+the report, then enter the three trims. Afterwards correct the exposure of each frame
+with `Exposure`. When the project uses an ACES 1.0 output transform, run the tool with
+`--grey-lift aces1`.
+
 1. **Measurement.** The window medians pass through the camera's ADX16 table
    to ADX16 code values.
 2. **Target.** The spectral exposure model drives the Vision3 scene engine's
@@ -455,7 +460,7 @@ a unity sensor response.
 
 | Check | Result |
 |---|---|
-| Unit tests | 158 pass on the development checkout (the tests are not part of the published repository): 85 C-41 and window tests, 24 tests of the minilab tables and the colour matrix, 45 ECN-2 tests, 4 for a checkout without the experimental node |
+| Unit tests | 162 pass on the development checkout (the tests are not part of the published repository): 85 C-41 and window tests, 26 tests of the minilab tables and the colour matrix, 47 ECN-2 tests, 4 for a checkout without the experimental node |
 | **C-41 route** | |
 | Greys recovery | known slopes (1.05/0.94/1.08) and gains at Gamma 0.80 return within one 0.001 step; altered colour and black patches leave the result unchanged |
 | Film contrast in Gamma | greys with 1.35 times the model's contrast run through a lower Gamma to usable values; one process and the pool give the same report; 5 single-line faults, all caught |
@@ -472,7 +477,7 @@ a unity sensor response.
 | Neutral series and grey trims parsed from the DCTL | 167/72/74/70 knots over the three channels of 50D/250D/200T/500T; grey trims match the legend within 6e-5 |
 | Compiled DCTL against the Python emulation | every stock and Off, 500 random inputs each: within 1e-5 D; 6.6e-8 to 7.6e-8 D on synthetic charts |
 | Scene-engine cross-check | the route's per-layer exposure ratios equal the scene engine's own reflectance path (same sensitivity tables, a different grid and code path: it catches a plumbing error and is blind to a data error) on both reference sets, for each stock under its balance light (D55 for 50D and 250D, 3200 K for 200T and 500T), within 1e-3 log10; measured 0.0000 |
-| Design-point closure | a flat 18% chart at the model's mid-grey decodes to AP0 0.18 within 1e-4 on each channel through the DCTL's grey trims (monochrome build), with a* and b* within 0.05. The generator solved those trims on the same model grey and decode, so this checks the route's chain against the DCTL and leaves the model untested |
+| Design-point closure | a flat 18% chart at the model's mid-grey decodes to AP0 0.18 within 1e-4 on each channel through the DCTL's grey trims with Grey Lift Off (monochrome build), with a* and b* within 0.05. The generator solved those trims on the same model grey and decode, so this checks the route's chain against the DCTL and leaves the model untested |
 | Analytic exposure ratio | a flat-reflectance chart: per-layer exposure ratios equal the reflectance ratios. Flat spectra make this check blind to the light's and the sensitivities' shape |
 | Synthetic charts from the scene engine's own exposure path | 250D, chart 0.5 stop under, blue layer at 0.85 exposure, scanner fault +0.02/-0.01/+0.03 D, the anchor re-solved on the faulted green: S1 mean dE2000 0.11 from 3.29; 500T under 3200 K, no fault: S1 mean 0.06 from 0.84. The charts come from the model under test, so this row tests the fit's recovery only |
 | Fixed-target offset recovery | S1 and S2 recover a known printing-density offset within 0.0015 D when the target is held fixed |
