@@ -520,36 +520,48 @@ Its values do not carry over to node 2 of this chain.
 The **ACES route**, called the ADX16 route in the other documents, leads into an ACES
 timeline, for a project that is graded there. One table serves all four stocks. It maps
 the scan to ADX code values (SMPTE ST 2065-3) over Academy Printing Density, the quantity a motion picture printer
-sees through the negative. Node 3 sets balance and exposure, and the ACES output
-transform renders the image. Keep **Color science** on **DaVinci YRGB**: the two ACES
-Transform nodes do the conversion.
+sees through the negative. The ACES output transform renders the image. Keep
+**Color science** on **DaVinci YRGB**: the ACES Transform node does the conversion.
+
+**The short chain** goes straight from the scan to the display:
 
 ```
 1  Preshaper 3.3.dctl              linear to density, over the 3.30 corridor
 2  Vision3 to ADX16.cube           scanner density to ADX16 code values
 3  Printer Lights ADX.dctl         Encoding ADX16; balance, exposure and shadows; Locus Stock set to the roll's stock
-4  ACES Transform                  Input Transform ADX 16 - CSC, Output Transform ACEScct - CSC
-5  grade                           any number of nodes, in ACEScct
-6  ACES Transform                  Input Transform ACEScct - CSC, Output Transform of the display
+4  ACES Transform                  Input Transform ADX 16 - CSC, Output Transform of the display
 ```
 
-Nodes 4 and 6 are the **ACES Transform** effect of the Effects library. Use the same
-**ACES Version** in both. For SDR, choose the output transform of the display. For
-HDR, choose one of its peak brightness, such as P3-D65 ST2084 (1000 nit).
+Nodes 1, 2 and 4 alone already give a picture. Add node 3 all the same: it carries the
+grey balance and the brightness of the stock. Without it, 18% grey shows at 6–11% of
+display white through ACES 2.0 SDR, and with a slight colour cast.
+
+**To grade in ACES**, replace node 4 by these nodes. With no grade in 4b, they give the same
+picture as node 4 alone:
+
+```
+4a ACES Transform                  Input Transform ADX 16 - CSC, Output Transform ACEScct - CSC
+4b grade                           any number of nodes, in ACEScct
+4c ACES Transform                  Input Transform ACEScct - CSC, Output Transform of the display
+```
+
+**ACES Transform** is an effect of the Effects library. For SDR, choose the output
+transform of the display. For HDR, choose one of its peak brightness, such as P3-D65
+ST2084 (1000 nit). Use the same **ACES Version** in 4a and 4c.
 
 **Set it up in this order:**
 
-1. In **Project Settings → Color Management**, set the timeline color space to ACEScct.
-   With **Use separate color space and gamma** ticked, set ACES (AP1) and ACEScct.
-   The HDR palette and other tools that follow the timeline then act correctly in node 5.
-2. In node 3, set **Locus Stock** to the stock of the roll. It is Off at first, and
+1. In node 3, set **Locus Stock** to the stock of the roll. It is Off at first, and
    Exposure, Shadows, Grey Lift and the trims only work as described below once it is set.
-3. In node 3, set **Grey Lift** to the ACES version of node 6.
-4. Balance the roll with **Trim R/G/B** on something neutral, at a normal exposure. Use
+2. In node 3, set **Grey Lift** to the ACES version of node 4.
+3. Balance the roll with **Trim R/G/B** on something neutral, at a normal exposure. Use
    the same trims for the whole roll.
-5. Correct each frame with **Exposure**.
-6. Raise **Shadows** if the deep shadows look closed.
-7. Grade in node 5.
+4. Correct each frame with **Exposure**.
+5. Raise **Shadows** if the deep shadows look closed.
+6. For a grade in 4b, first set the timeline color space to ACEScct in **Project Settings
+   → Color Management**. With **Use separate color space and gamma** ticked, set ACES
+   (AP1) and ACEScct. The HDR palette and other tools that follow the timeline then act
+   correctly.
 
 The same chain runs on ADX10, a scale that is easier to read on the scopes:
 
@@ -557,7 +569,7 @@ The same chain runs on ADX10, a scale that is easier to read on the scopes:
 |---|---|---|
 | **Node 2** | `Vision3 to ADX16.cube` | `Vision3 to ADX10.cube` |
 | **Node 3, Encoding** | ADX16 | ADX10 |
-| **Node 4, Input Transform** | ADX 16 - CSC | ADX 10 - CSC |
+| **Node 4 or 4a, Input Transform** | ADX 16 - CSC | ADX 10 - CSC |
 | **Film base, code value** | 1520 | 95 |
 
 Switch all three together. A mix gives a strong colour cast. The picture and every slider
@@ -570,12 +582,12 @@ point; do not store ADX10 in an integer file.
 | **Corridor** | 3.30. Node 1 is shared with the C-41 path |
 | **One table, four stocks** | 50D, 200T, 250D and 500T all use the same table of an encoding, built on the family-average dye basis. Stock selection enters only at node 3, through the printer-light trims and Locus Stock menu |
 | **Printer lights** | The Academy decode assumes a reference film this stock does not meet, leaving a balance offset and grey-axis channel spread. Locus Stock applies modelled grey trims that place a datasheet-exposed 18% grey at 0.18 on each channel after decoding, with Grey Lift Off. Without them, that grey decodes 0.34 stops dark on 50D, 0.58 on 250D and 0.08 on 200T, and 0.07 stops bright on 500T. Because the rig and roll add their own offset, dial the sliders once per stock and rig on a known neutral. They act as offsets from the grey trims. With Locus Stock set, a trim is worth its density at mid-grey and shrinks towards the unexposed film, where 30–61% of it is left. The black takes less tint than from a constant density, and a slight cast can remain. The [ColorChecker calibration](colorchecker.md) reports trims from a chart frame: a fit to the engine's model, and separate Neutral 5 trims that make the chart's own mid-grey decode neutral |
-| **Locus Stock (node 3)** | Set it to the roll's stock; it starts Off. Exposure, Shadows, Grey Lift and the trims along the film's curve need it. With Locus Stock Off, the grey trims are absent, the sliders carry the whole trim, Exposure adds one density to every tone, the black included, and an exposure change in node 5 roughly halves the cast |
+| **Locus Stock (node 3)** | Set it to the roll's stock; it starts Off. Exposure, Shadows, Grey Lift and the trims along the film's curve need it. With Locus Stock Off, the grey trims are absent, the sliders carry the whole trim, Exposure adds one density to every tone, the black included, and an exposure change in the grade (4b) roughly halves the cast |
 | **Exposure (node 3)** | Corrects the camera exposure of a frame, in stops. It moves each tone along the stock's own curve, and the unexposed film stays close to black. Use it for a frame that is too dark or too bright. Large positive settings also lift the black and the noise of deep shadows |
 | **Shadows (node 3)** | The ACES output transform squeezes the deep shadows. Shadows eases them up before it, from 1 stop under mid-grey down. 0 is off, 1 a moderate lift. The black gets lighter, and the shadows lose some contrast and colour: a choice by eye |
-| **Grey Lift (node 3)** | Shows a correctly exposed 18% grey at 18% of display white, with Exposure at 0. The ACES SDR output transforms alone show it near a tenth. Set it to the version of the output transform: `ACES 2` or `ACES 1`. On `ACES 2` the grey shows at 29 nits through HDR 1000 nits, and scene white near 149. `Off` leaves the grey at 0.18 in ACES, for a project that sets its own brightness after node 4. Use one of the two: with Grey Lift on, a general lift in node 5 counts twice. It needs Locus Stock |
+| **Grey Lift (node 3)** | Shows a correctly exposed 18% grey at 18% of display white, with Exposure at 0. The ACES SDR output transforms alone show it near a tenth. Set it to the version of the output transform: `ACES 2` or `ACES 1`. On `ACES 2` the grey shows at 29 nits through HDR 1000 nits, and scene white near 149. `Off` leaves the grey at 0.18 in ACES, for a project that sets its own brightness in the grade (4b). Use one of the two: with Grey Lift on, a general lift in the grade (4b) counts twice. It needs Locus Stock |
 | **Accuracy** | Lossy by construction: ColorChecker dE2000 averages 6.3–7.3 after printer-light trims against the scene-linear route, with effective contrast at 0.93–0.99 of scene contrast and a mid-grey channel spread of 9–11%. The scene-linear route below is the model reference for that figure and the choice for graded work. This chain provides its finished rendering |
-| **Print look** | Optional: Resolve's built-in "LMT Kodak 2383 Print Film Emulation", after the grade and before node 6. The table expects linear ACES (ST 2065-1, AP0). In this chain, place a Color Space Transform from ACEScct to ACES linear before it and one back to ACEScct after it |
+| **Print look** | Optional: Resolve's built-in "LMT Kodak 2383 Print Film Emulation", between the grade (4b) and 4c. The table expects linear ACES (ST 2065-1, AP0). In this chain, place a Color Space Transform from ACEScct to ACES linear before it and one back to ACEScct after it |
 
 The **scene-linear route** is the scene-referred path for graded
 work. Each stock's own table inverts that stock's characteristic curves and
@@ -677,7 +689,7 @@ Stopping before the print stage yields the following in each process:
 | Process | Without print emulation |
 |---|---|
 | **C-41** | Multiplying node 2 by 3.30 gives Status M density, a defined published metric, though not a viewable image. Grading from it is a deliberate choice that leaves inversion and look creation to the colourist |
-| **ECN-2** | The ACES and scene-linear routes carry no print stage. On the ACES route, the decode at node 4 lands the negative in ACES, where Resolve's "LMT Kodak 2383 Print Film Emulation" is an optional print look. The scene-linear route delivers the scene at node 2, ready to grade |
+| **ECN-2** | The ACES and scene-linear routes carry no print stage. On the ACES route, node 4 brings the negative through ACES, where Resolve's "LMT Kodak 2383 Print Film Emulation" is an optional print look. The scene-linear route delivers the scene at node 2, ready to grade |
 | **E-6** | No print stage exists. Reversal film is viewed directly, so the chain is colorimetric throughout |
 
 ---

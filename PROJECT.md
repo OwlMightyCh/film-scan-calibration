@@ -758,8 +758,8 @@ build) → the cube, on its own node, tetrahedral → `Postshaper 5.0.dctl` (or
 
 **ECN-2, ADX16 (into ACES):** anchored EXR → `Preshaper 3.3.dctl` →
 `builds/monochrome/ecn2/Vision3 to ADX16.cube` → `Printer Lights ADX.dctl` →
-ADX decode (input colour space ADX (16-bit), `CSC.Academy.ADX16_to_ACES`) →
-the ACES timeline.
+ADX decode (`CSC.Academy.ADX16_to_ACES`) → the optional grade in ACES → the ACES
+output transform. One ACES Transform node does both when no grade sits between.
 
 - **Two encodings, one picture.** `Vision3 to ADX10.cube` carries the same densities as
   ADX10 codes, with `Encoding` ADX10 on the lights node and the input colour space ADX
