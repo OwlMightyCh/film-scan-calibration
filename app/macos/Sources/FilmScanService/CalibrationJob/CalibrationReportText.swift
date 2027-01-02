@@ -53,6 +53,8 @@ enum CalibrationReportText {
     static let c41BandText = "380-%g nm untraced; filled with the median fall-off of %d C-41 stocks traced there (at 380 nm %.3f of the first traced value; references %.3f-%.3f); the band carries %.2f%% of the layer's exposure (flat hold %.2f%%)"
     static let c41BandTextFujicolor = "; Fujicolor 100 is traced from 381 nm (its 380 nm value is its 381 nm value held 1 nm)"
     static let c41BandTextAlternatives = "; the alternatives table gives the effect of the other fills on the target and the fitted controls"
+    static let c41SeparationError = "Colour separation: not available, %s."
+    static let c41SeparationValue = "Colour separation (information only): the film separates colours %.2f times as much as the model, and %.2f times as much as a film whose dyes do not overlap (medians of %d colour patches, %d of them above 1 on the second figure). Causes stay open: interimage, the orange mask, the process, the light, the input data. No setting depends on it."
     static let ecn2RouteLabel = "ECN-2 ADX16"
     static let ecn2Footnote = "Held-out: each usable patch except Neutral 5 is withheld and every stage refitted on the remaining patches, starting from the defaults and the same fold's earlier stages only; Neutral 5 anchors the target and is never held out. The stage fitted on the greys only (S1) does not refit for a colour patch: colour patches are out-of-fit and score their ordinary dE. Scores are conditional on the N5 anchor and the model."
     static let ecn2SameMaster = "Target and measurement pass through the same Master and Locus Stock, with the stock's grey trims when Locus Stock is set; the fit then holds only for that Master."

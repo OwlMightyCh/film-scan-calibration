@@ -324,6 +324,27 @@ enum CalibrationReportPage {
         return out + CalibrationReportText.c41BandTextAlternatives
     }
 
+    /// route_c41.separation_text, from report.json's colour_separation value.
+    static func separationText(_ value: JSONValue?) -> String {
+        guard let q = value?.objectValue else {
+            return F.substitute(CalibrationReportText.c41SeparationError, ["not computed"])
+        }
+        if let error = q["error"] {
+            return F.substitute(CalibrationReportText.c41SeparationError, [PythonValue.str(error)])
+        }
+        let filmOverModel = PythonValue.floatOrNil(q["film_over_model"]) ?? 0
+        let filmOverNoOverlap = PythonValue.floatOrNil(q["film_over_no_overlap"]) ?? 0
+        let nPatches = PythonValue.intOrNil(q["n_patches"]) ?? 0
+        let nAbove = PythonValue.intOrNil(q["n_above_no_overlap"]) ?? 0
+        return String(format: CalibrationReportText.c41SeparationValue,
+                      filmOverModel, filmOverNoOverlap, Int32(nPatches), Int32(nAbove))
+    }
+
+    /// settings_html's paragraph for the separation figure.
+    static func separationParagraph(_ value: JSONValue?) -> String {
+        "<p>\(F.escape(separationText(value)))</p>"
+    }
+
     private static func recLine(route: String, rec: JSONObject, crosstalk: Bool) -> String {
         let name = rec["name"]?.stringValue ?? ""
         let text = F.escape(rec["text"]?.stringValue ?? "")
@@ -383,6 +404,7 @@ enum CalibrationReportPage {
                 h.append(CalibrationReportText.c41MatrixLeaveOutHtml)
             }
             h.append(CalibrationReportText.c41MatrixShadowsNoteHtml)
+            h.append(separationParagraph(R["colour_separation"]))
             return h
         }
         let xt = settings["density_crosstalk"]?.objectValue

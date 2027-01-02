@@ -37,8 +37,8 @@ is named at build time.
   reflection-density curves, and the reversal builds' closure against their
   sheets' characteristic curves (register #19). No cube lands on it.
 
-A collaborator's calibration tool, DiVERE, and their capture setup inform the
-apparatus parameters. This pipeline is independently constructed.
+The calibration tool [DiVERE](https://github.com/V7CN/DiVERE) of a collaborator, V7, and
+their capture setup inform the apparatus parameters. This pipeline is independently constructed.
 
 ## Contents
 

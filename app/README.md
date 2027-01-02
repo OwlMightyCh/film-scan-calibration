@@ -165,9 +165,10 @@ page describes the method, its verification and its limitations.
 ## Requirements
 
 - A Mac with Apple silicon running macOS 15 or later.
+- DaVinci Resolve Studio, the paid edition, for the work after the app. The
+  project's nodes are DCTLs, which the free edition does not run.
 - The project's `.cube` tables and DCTLs from its
-  [release](https://github.com/OwlMightyCh/film-scan-calibration/releases/latest),
-  for the work in Resolve.
+  [release](https://github.com/OwlMightyCh/film-scan-calibration/releases/latest).
 
 Download `Film-Scan-0.4.9.zip` from the
 [app's release](https://github.com/OwlMightyCh/film-scan-calibration/releases/tag/app-v0.4.9),

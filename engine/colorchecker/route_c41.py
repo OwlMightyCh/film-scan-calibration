@@ -211,6 +211,7 @@ class Setup:
         self.sm = sheet_model.cube(str(self.sm_path))
         self.pcube = sheet_model.cube(str(self.pr_path))
         self.defaults = {n: self.ctl[n]["default"] for n in PARAMS}
+        self.separation = dict(error="not computed")
 
     def bound(self, n):
         c = self.ctl[n]
@@ -489,7 +490,8 @@ class Setup:
 
     def extra_json(self, s0, model):
         b = getattr(self, "_band", None) or {}
-        return dict(uv_omitted_weight=b.get("below", {}), ir_omitted_weight=b.get("above", {}), unmeasured_band=b.get("unmeasured", {}))
+        return dict(uv_omitted_weight=b.get("below", {}), ir_omitted_weight=b.get("above", {}), unmeasured_band=b.get("unmeasured", {}),
+                    colour_separation=self.separation)
 
     # ---- report fragments ----
     def title_stock(self, i):
@@ -533,6 +535,7 @@ class Setup:
             h.append("<p>%s</p>" % ("Warnings: " + html.escape("; ".join(M["warnings"])) if M["warnings"] else "Warnings: none"))
             h.append("<p>Leave this node out to keep the greys correction alone.</p>")
         h.append("<p>%s.</p>" % SHADOWS_NOTE)
+        h.append("<p>%s</p>" % html.escape(separation_text(self.separation)))
         return h
 
     def stage_headers(self):
@@ -589,6 +592,7 @@ class Setup:
                 print("  Warnings: none")
             print("  Leave this node out to keep the greys correction alone.")
         print("%s." % SHADOWS_NOTE)
+        print(separation_text(self.separation))
 
     def print_stages(self, stages_out, rec):
         print("\nstage  basis       params  mean  colours  greys  max (patch)  rms D(after clamp)  held-out mean (given N5 anchor and model)  at limit")
@@ -759,6 +763,62 @@ class ChartModel:
         sup, cub, _, pos = self.masks(L)
         return ["" if sup[p] and cub[p] and pos[p] else
                 ("OUTSIDE_SUPPORT" if not sup[p] else "OUTSIDE_CUBE" if not cub[p] else "NEGATIVE_AMOUNT") for p in range(24)]
+
+
+# ---------------- colour separation (report only) ----------------
+SEP_MIN_SPREAD = 0.1        # log10 exposure: a patch whose layers the model spreads less says nothing about separation
+SEP_MIN_PATCHES = 8
+
+
+def neutral_exposure(D, x):
+    """(18, 3) equivalent-neutral log exposure of the colour patches: each channel's density read through that frame's own greys.
+
+    D (24, 3) densities, x (n,) log exposure of greys 19 to 18 + n, white first. NaN outside the greys' density range."""
+    n = len(x)
+    E = np.full((18, 3), np.nan)
+    for c in range(3):
+        y = D[18:18 + n, c][::-1]
+        ok = (D[:18, c] >= y[0]) & (D[:18, c] <= y[-1])
+        E[ok, c] = np.interp(D[:18, c][ok], y, x[::-1])
+    return E
+
+
+def colour_separation(model, case, spds, s0, D, usable):
+    """How far the film spreads its three channels on the colour patches, against the model; or dict(error=...).
+
+    Measurement and model are both read in scanner density, each through its own grey scale, which removes cast and contrast.
+    spread(patch) = largest minus smallest equivalent-neutral log exposure. Two references: the model, and the layer
+    exposures themselves (a film whose dyes do not overlap). Nothing in the fit reads the result."""
+    r, light, cut = case
+    d = cp.deltas(cc.ref_spectra(r), model.sens, spds[light], cut)
+    M = model.sheet.scan(s0 + d)
+    n = 0
+    while n < 6 and usable[18 + n]:
+        n += 1
+    if n < 5:
+        return dict(error="greys 19 to 23 are not all usable")
+    if not (np.all(np.diff(D[18:18 + n], axis=0) < 0) and np.all(np.diff(M[18:18 + n], axis=0) < 0)):
+        return dict(error="a channel of the grey scale does not fall from white to black")
+    x = d[18:18 + n].mean(1)
+    spread = lambda E: E.max(1) - E.min(1)
+    film, mod, clean = spread(neutral_exposure(D, x)), spread(neutral_exposure(M, x)), spread(d[:18])
+    ok = np.isfinite(film) & np.isfinite(mod) & np.asarray(usable)[:18] & (np.nan_to_num(mod) > SEP_MIN_SPREAD)
+    if ok.sum() < SEP_MIN_PATCHES:
+        return dict(error="%d colour patches inside the grey scale's density range, %d needed" % (ok.sum(), SEP_MIN_PATCHES))
+    a, b = film[ok] / mod[ok], film[ok] / clean[ok]
+    return dict(film_over_model=float(np.median(a)), film_over_no_overlap=float(np.median(b)), n_patches=int(ok.sum()),
+                n_above_no_overlap=int((b > 1).sum()), greys=n,
+                patches=[dict(number=int(p) + 1, film_over_model=float(u), film_over_no_overlap=float(v))
+                         for p, u, v in zip(np.flatnonzero(ok), a, b)])
+
+
+def separation_text(q):
+    if "error" in q:
+        return "Colour separation: not available, %s." % q["error"]
+    return ("Colour separation (information only): the film separates colours %.2f times as much as the model, and %.2f times as much "
+            "as a film whose dyes do not overlap (medians of %d colour patches, %d of them above 1 on the second figure). "
+            "Causes stay open: interimage, the orange mask, the process, the light, the input data. No setting depends on it."
+            % (q["film_over_model"], q["film_over_no_overlap"], q["n_patches"], q["n_above_no_overlap"]))
 
 
 def target_lab(setup, T):

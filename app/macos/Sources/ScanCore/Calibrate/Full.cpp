@@ -1236,6 +1236,189 @@ OJson events_only_result(RunContext& ctx) {
     return out;
 }
 
+// ---------------- colour separation (report only, route_c41.py) ----------------
+constexpr double kSepMinSpread = 0.1;
+constexpr int kSepMinPatches = 8;
+
+struct ColourSeparation {
+    bool has_error = false;
+    std::string error;
+    double film_over_model = 0.0;
+    double film_over_no_overlap = 0.0;
+    int n_patches = 0;
+    int n_above_no_overlap = 0;
+    int greys = 0;
+    struct Patch {
+        int number = 0;
+        double film_over_model = 0.0;
+        double film_over_no_overlap = 0.0;
+    };
+    std::vector<Patch> patches;
+};
+
+// np.interp(x, xp, fp) for xp ascending; the clamped formula is the one Model.cpp uses.
+double sep_interp(double x, const double* xp, const double* fp, std::size_t n) {
+    if (std::isnan(x)) return x;
+    if (x <= xp[0]) return fp[0];
+    if (x >= xp[n - 1]) return fp[n - 1];
+    std::size_t lo = 0, hi = n - 1;
+    while (hi - lo > 1) {
+        const std::size_t mid = (lo + hi) / 2;
+        if (xp[mid] <= x) lo = mid;
+        else hi = mid;
+    }
+    const double slope = (fp[hi] - fp[lo]) / (xp[hi] - xp[lo]);
+    return std::fma(slope, x - xp[lo], fp[lo]);
+}
+
+std::vector<double> sep_neutral_exposure(const double* D, int n_greys, const std::vector<double>& x) {
+    std::vector<double> E(18 * 3, std::numeric_limits<double>::quiet_NaN());
+    std::vector<double> yp(static_cast<std::size_t>(n_greys));
+    std::vector<double> fp(static_cast<std::size_t>(n_greys));
+    for (int c = 0; c < 3; ++c) {
+        for (int i = 0; i < n_greys; ++i) {
+            yp[static_cast<std::size_t>(i)] = D[(kGreysFirst + (n_greys - 1 - i)) * 3 + c];
+            fp[static_cast<std::size_t>(i)] = x[static_cast<std::size_t>(n_greys - 1 - i)];
+        }
+        for (int p = 0; p < 18; ++p) {
+            const double v = D[p * 3 + c];
+            if (v >= yp.front() && v <= yp.back()) {
+                E[static_cast<std::size_t>(p) * 3 + c] = sep_interp(v, yp.data(), fp.data(), yp.size());
+            }
+        }
+    }
+    return E;
+}
+
+double sep_spread(const double* E, int p) {
+    const double a = E[p * 3], b = E[p * 3 + 1], c = E[p * 3 + 2];
+    if (std::isnan(a) || std::isnan(b) || std::isnan(c)) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+    const double hi = std::max(a, std::max(b, c));
+    const double lo = std::min(a, std::min(b, c));
+    return hi - lo;
+}
+
+double sep_median(std::vector<double> v) {
+    for (double x : v) {
+        if (std::isnan(x)) return std::numeric_limits<double>::quiet_NaN();
+    }
+    std::sort(v.begin(), v.end());
+    const std::size_t n = v.size();
+    if (n % 2 == 1) return v[n / 2];
+    return (v[n / 2 - 1] + v[n / 2]) / 2.0;
+}
+
+ColourSeparation colour_separation(const ChartModel& model, const ModelPack& pack,
+                                   const LightCase& light_case, double s0,
+                                   const std::vector<double>& D,
+                                   const std::vector<char>& usable) {
+    ColourSeparation out;
+    const std::vector<double> d = model.deltas(pack_reference(pack, light_case.reference),
+                                               pack_spd(pack, light_case.light), light_case.cut);
+    std::vector<double> M(24 * 3);
+    std::vector<double> L(24 * 3);
+    for (std::size_t i = 0; i < 24 * 3; ++i) L[i] = s0 + d[i];
+    model.scan(L.data(), 24, M.data());
+    int n = 0;
+    while (n < 6 && usable[static_cast<std::size_t>(kGreysFirst + n)]) ++n;
+    if (n < 5) {
+        out.has_error = true;
+        out.error = "greys 19 to 23 are not all usable";
+        return out;
+    }
+    bool falling = true;
+    for (int c = 0; c < 3 && falling; ++c) {
+        for (int i = 0; i < n - 1; ++i) {
+            const std::size_t a = static_cast<std::size_t>(kGreysFirst + i) * 3 + static_cast<std::size_t>(c);
+            const std::size_t b = static_cast<std::size_t>(kGreysFirst + i + 1) * 3 + static_cast<std::size_t>(c);
+            if (!(D[b] - D[a] < 0.0) || !(M[b] - M[a] < 0.0)) {
+                falling = false;
+                break;
+            }
+        }
+    }
+    if (!falling) {
+        out.has_error = true;
+        out.error = "a channel of the grey scale does not fall from white to black";
+        return out;
+    }
+    std::vector<double> x(static_cast<std::size_t>(n));
+    for (int i = 0; i < n; ++i) {
+        const std::size_t o = static_cast<std::size_t>(kGreysFirst + i) * 3;
+        x[static_cast<std::size_t>(i)] = (d[o] + d[o + 1] + d[o + 2]) / 3.0;
+    }
+    const std::vector<double> ED = sep_neutral_exposure(D.data(), n, x);
+    const std::vector<double> EM = sep_neutral_exposure(M.data(), n, x);
+    std::vector<int> ok_patches;
+    std::vector<double> a, b;
+    for (int p = 0; p < 18; ++p) {
+        const double film = sep_spread(ED.data(), p);
+        const double mod = sep_spread(EM.data(), p);
+        const double clean = sep_spread(d.data(), p);
+        const bool ok = std::isfinite(film) && std::isfinite(mod) &&
+                        usable[static_cast<std::size_t>(p)] && mod > kSepMinSpread;
+        if (!ok) continue;
+        ok_patches.push_back(p);
+        a.push_back(film / mod);
+        b.push_back(film / clean);
+    }
+    if (static_cast<int>(ok_patches.size()) < kSepMinPatches) {
+        out.has_error = true;
+        out.error = fmt("%d colour patches inside the grey scale's density range, %d needed",
+                        static_cast<int>(ok_patches.size()), kSepMinPatches);
+        return out;
+    }
+    out.film_over_model = sep_median(a);
+    out.film_over_no_overlap = sep_median(b);
+    out.n_patches = static_cast<int>(ok_patches.size());
+    for (double v : b) {
+        if (v > 1.0) ++out.n_above_no_overlap;
+    }
+    out.greys = n;
+    for (std::size_t i = 0; i < ok_patches.size(); ++i) {
+        ColourSeparation::Patch patch;
+        patch.number = ok_patches[i] + 1;
+        patch.film_over_model = a[i];
+        patch.film_over_no_overlap = b[i];
+        out.patches.push_back(patch);
+    }
+    return out;
+}
+
+OJson separation_json(const ColourSeparation& q) {
+    OJson o = OJson::obj();
+    if (q.has_error) {
+        o.set("error", OJson::jstr(q.error));
+        return o;
+    }
+    o.set("film_over_model", OJson::jnum(q.film_over_model));
+    o.set("film_over_no_overlap", OJson::jnum(q.film_over_no_overlap));
+    o.set("n_patches", OJson::jint(q.n_patches));
+    o.set("n_above_no_overlap", OJson::jint(q.n_above_no_overlap));
+    o.set("greys", OJson::jint(q.greys));
+    OJson patches = OJson::arr();
+    for (const ColourSeparation::Patch& p : q.patches) {
+        OJson po = OJson::obj();
+        po.set("number", OJson::jint(p.number));
+        po.set("film_over_model", OJson::jnum(p.film_over_model));
+        po.set("film_over_no_overlap", OJson::jnum(p.film_over_no_overlap));
+        patches.push(std::move(po));
+    }
+    o.set("patches", std::move(patches));
+    return o;
+}
+
+std::string separation_text(const ColourSeparation& q) {
+    if (q.has_error) return fmt("Colour separation: not available, %s.", q.error.c_str());
+    return fmt("Colour separation (information only): the film separates colours %.2f times as much as the model, "
+               "and %.2f times as much as a film whose dyes do not overlap (medians of %d colour patches, %d of "
+               "them above 1 on the second figure). Causes stay open: interimage, the orange mask, the process, "
+               "the light, the input data. No setting depends on it.",
+               q.film_over_model, q.film_over_no_overlap, q.n_patches, q.n_above_no_overlap);
+}
+
 // ------------- C-41 analysis -------------
 
 OJson run_c41_route(const Request& req, const std::string& project, const std::string& pack_root,
@@ -1405,6 +1588,9 @@ OJson run_c41_route(const Request& req, const std::string& project, const std::s
         throw RouteAbort("ABORT: " + fmt("%d usable patches (%d greys); at least %d and 3 needed",
                                           usable_count, grey_count, kMinUsable));
     }
+    // route_c41.colour_separation: after the target flags, before the fit.
+    const ColourSeparation sep =
+        colour_separation(model, pack, pack.cases[central], s0, sc.D, sc.usable);
     // analysis_main:1236-1240: the C-41 fit needs 4 usable greys (19-23).
     if (setup.density_route()) {
         const RouteStage& grey_stage = setup.stages().back();
@@ -1813,6 +1999,7 @@ OJson run_c41_route(const Request& req, const std::string& project, const std::s
         extra.set("uv_omitted_weight", uv);
         extra.set("ir_omitted_weight", ir);
         extra.set("unmeasured_band", un);
+        extra.set("colour_separation", separation_json(sep));
         out.set("route", OJson::jstr("c41"));
         // Top-level update like rj.update(jsonable(R["extra"])).
         OJson copy_o = OJson::obj();
@@ -1889,6 +2076,7 @@ OJson run_c41_route(const Request& req, const std::string& project, const std::s
     // route_c41.SHADOWS_NOTE, printed once after every table.
     ctx.say("Place Print Shadows.dctl last, directly before the print table, and set its Paper to the "
             "paper of that table. The fit, the scores and the previews leave it out.");
+    ctx.say(separation_text(sep));
     if (rec_row.name == "S0") {
         ctx.print_block_lines("\nno supported improvement over the defaults on this chart");
     }

@@ -5,6 +5,9 @@ capturing the scan, measuring the roll, and building the node chain for each of
 the three film processes. [method.md](method.md) sets out the reasoning behind
 the transforms, and [PROJECT.md](../PROJECT.md) documents every parameter.
 
+The chains need **DaVinci Resolve Studio**, the paid edition: they rely on DCTL
+nodes, which the free edition does not run.
+
 [Installing the tables](#installing-the-tables) · [Scanning a roll](#scanning-a-roll) · [Resolve node chains](#resolve-node-chains) · [The print look is a choice](#the-print-look-is-a-choice)
 
 > [!NOTE]

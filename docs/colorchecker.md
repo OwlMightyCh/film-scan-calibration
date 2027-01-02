@@ -201,6 +201,39 @@ every Gain other than 0.
     through them, and the result must agree with the Python emulation within
     1e-5.
 
+### Colour separation: information only
+
+The report ends its settings with one line on how strongly the film separates colours.
+No setting, flag or recommendation reads it.
+
+- **Measure.** Each channel's scanner density is read through the grey scale of the same
+  frame, which gives an equivalent exposure and removes cast and contrast. The spread of a
+  patch is its largest minus its smallest channel exposure. The figures are medians over
+  the colour patches that lie inside the grey scale and that the model spreads by more
+  than 0.1 log10 exposure. Greys 19 to 23 and eight such patches must be usable. Black
+  joins the grey scale when it is usable.
+- **Against the model.** 1.0 is a film that behaves as the model. The model leaves out
+  interimage.
+- **Against a film without dye overlap.** This second reference is the exposure of the
+  three layers themselves. Positive overlap between the dyes can only lower a film below
+  it, so a film above 1.0 has a mechanism that drives the layers apart.
+- **Causes stay open.** Interimage and over-correction by the orange mask both act in this
+  direction. The process and a fault common to every roll, such as the sensitivity data or
+  the chart spectra, can add to it. One chart frame cannot tell them apart.
+
+| Chart frame | Against the model | Against no overlap | Patches above 1.0 on the second figure |
+|---|---|---|---|
+| Portra 160 | 1.57 | 1.22 | 18 of 18 |
+| Portra 160, second roll | 1.53 | 1.20 | 18 of 18 |
+| Portra 800 | 1.42 | 1.25 | 16 of 18 |
+| Gold 200 | 1.48 | 1.19 | 16 of 17 |
+| Fujifilm 400 | 1.83 | 1.15 | 17 of 18 |
+| Superia Premium 400 | 1.36 | 1.16 | 16 of 17 |
+
+Daylight from D50 to D75 or light source A moves the first figure by 0.04 at most. Without the black patch
+Fujifilm 400 falls from 1.83 to 1.52, on five patches. The report of the
+macOS app carries the same line after version 0.4.9.
+
 ### Colour matrix: node 3
 
 - **Target.** The matrix minimises the dE2000 of patches 1 to 18 against the
@@ -414,7 +447,7 @@ a unity sensor response.
 
 | Check | Result |
 |---|---|
-| Unit tests | 154 pass on the development checkout (the tests are not part of the published repository): 81 C-41 and window tests, 24 tests of the minilab tables and the colour matrix, 45 ECN-2 tests, 4 for a checkout without the experimental node |
+| Unit tests | 158 pass on the development checkout (the tests are not part of the published repository): 85 C-41 and window tests, 24 tests of the minilab tables and the colour matrix, 45 ECN-2 tests, 4 for a checkout without the experimental node |
 | **C-41 route** | |
 | Greys recovery | known slopes (1.05/0.94/1.08) and gains at Gamma 0.80 return within one 0.001 step; altered colour and black patches leave the result unchanged |
 | Film contrast in Gamma | greys with 1.35 times the model's contrast run through a lower Gamma to usable values; one process and the pool give the same report; 5 single-line faults, all caught |

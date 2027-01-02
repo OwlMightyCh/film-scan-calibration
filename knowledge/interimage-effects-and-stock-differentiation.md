@@ -413,14 +413,17 @@ PROJECT.md is authoritative on the current position.
    are one useful measurement design and give no guarantee of chemically pure
    per-layer data. This reinforces item 2 unconditionally.
 
-6. **A scanned chart shows the direction and does not identify the cause.** On one
-   Gold 200 roll of this project (home processed, model state of 2026-12-27), with the
-   grey-scale error removed, the three Status M channels of the ColorChecker's colour
-   patches spread 1.07 to 2.11 times as far as in the model, median 1.45. The ratio is
-   smallest on light skin and largest on blue flower. Interimage acts in this direction
-   and the model leaves it out. The surrogate dye split, the toe, the chart's light, the
-   scanner model and the process stay as other causes, so item 2 still sets the
-   measurement that could decide. Two rules follow for the ColorChecker calibration
+6. **A scanned chart shows the direction and does not identify the cause.** On six
+   ColorChecker frames of this project (Portra 160 twice, Portra 800, Gold 200, Fujifilm
+   400, Superia Premium 400; model state of 2027-01-02), each channel was read through
+   the frame's own grey scale. The film spreads the colour patches 1.36 to 1.83 times as
+   far as the model (medians per frame). It spreads them 1.15 to 1.25 times as far as the
+   layer exposures themselves, the limit of a film whose dyes do not overlap. A change of
+   the surrogate dye split with positive overlap therefore cannot close the gap.
+   Interimage acts in this direction and the model leaves it out. Over-correction by the
+   mask's coloured couplers acts the same way. A fault common to every roll, in the
+   sensitivity data, the chart spectra or the scanner model, stays possible, and the toe
+   and the process can add to it. Item 2 still sets the measurement that could decide. Two rules follow for the ColorChecker calibration
    (`docs/colorchecker.md`). Its greys aim at the model. Its colour matrix aims at the
    published colours of the chart, because a matrix aimed at the model would remove the
    film's own colour separation.

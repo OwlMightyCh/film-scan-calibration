@@ -1244,6 +1244,8 @@ def analysis_main(argv):
     if usable.sum() < MIN_USABLE or usable[GREYS].sum() < 3:
         fail("%d usable patches (%d greys); at least %d and 3 needed" % (usable.sum(), usable[GREYS].sum(), MIN_USABLE))
     is_c41 = route == "c41"
+    if is_c41:
+        setup.separation = route_c41.colour_separation(model, cases[ic], spds, s0, ex["D"], usable)
     if is_c41 and not stage_eligible(setup.stages[-1], usable):
         fail("the C-41 fit needs at least 4 usable patches among 19-23; usable: %s"
              % ([int(p) + 1 for p in fit_set(setup.stages[-1], usable)] or "none"))

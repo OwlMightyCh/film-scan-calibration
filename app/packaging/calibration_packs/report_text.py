@@ -179,6 +179,9 @@ def extract(project):
     band = c41["__fn__band_text"]
     if len(band) != 3:
         raise ValueError("expected three band_text literals, found %d" % len(band))
+    separation = c41["__fn__separation_text"]
+    separation_error = _one(separation, "not available")
+    separation_value = _one(separation, "information only")
     build = cc["__fn__build_html"]
     settings_lits = _function_literals(cc_dir / "route_c41.py", "Setup", "settings_html")
     print_lits = _function_literals(cc_dir / "route_c41.py", "Setup", "print_settings")
@@ -217,6 +220,8 @@ def extract(project):
         ("c41BandText", "String", band[0]),
         ("c41BandTextFujicolor", "String", band[1]),
         ("c41BandTextAlternatives", "String", band[2]),
+        ("c41SeparationError", "String", separation_error),
+        ("c41SeparationValue", "String", separation_value),
         ("ecn2RouteLabel", "String", ecn2_route["route_label"]),
         ("ecn2Footnote", "String", ecn2["ECN2_FOOTNOTE"]),
         ("ecn2SameMaster", "String", ecn2["ECN2_SAME_MASTER"]),
