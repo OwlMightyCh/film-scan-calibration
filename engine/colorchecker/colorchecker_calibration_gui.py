@@ -112,9 +112,9 @@ def stock_choices():
         if not Path(rec["sensitivity"]).is_file():
             out.append((key, name, False, "no spectral sensitivity data"))
         elif dctl is None:
-            out.append((key, name, False, "Printer Lights ADX16.dctl missing"))
+            out.append((key, name, False, "Printer Lights ADX.dctl missing"))
         elif "LS_VISION3_" + key.upper() not in dctl:
-            out.append((key, name, False, "Printer Lights ADX16.dctl lacks this stock"))
+            out.append((key, name, False, "Printer Lights ADX.dctl lacks this stock"))
         else:
             out.append((key, name, True, ""))
     return out

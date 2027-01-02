@@ -201,8 +201,8 @@ and [docs/method.md](docs/method.md) explains why each stage exists.*
 
 ## What is provided
 
-Forty-six tables on a 65³ grid, the DCTL nodes, two converters and the ColorChecker
-calibration. Twenty-two tables read a scan and depend on the camera. The
+Forty-seven tables on a 65³ grid, the DCTL nodes, two converters and the ColorChecker
+calibration. Twenty-three tables read a scan and depend on the camera. The
 twenty-four print tables are the same for every camera.
 
 - **Colour negative (C-41)**, twelve stocks: Portra 400, Portra 160, Ektar 100,
@@ -213,14 +213,14 @@ twenty-four print tables are the same for every camera.
   that of an SP-3000 scanner chart of unverified origin.
 - **Reversal (E-6)**: Velvia 100, Velvia 50, Provia 100F and Ektachrome E100/100D.
 - **Motion picture (ECN-2)**: Kodak Vision3 50D, 250D, 200T and 500T, printed on a model
-  of Kodak Vision Premier 2393 print film and adjusted for a display. One shared table
-  leads into ACES, and a table per stock gives a model estimate of the scene
+  of Kodak Vision Premier 2393 print film and adjusted for a display. One shared table,
+  in ADX16 and ADX10, leads into ACES, and a table per stock gives a model estimate of the scene
   ([the three routes](docs/method.md#the-motion-picture-negatives-three-routes)).
 
 ## Building for another apparatus
 
 `data/` holds everything the engines require, so a clone rebuilds every table
-without the datasheet PDFs. Another rig needs only the twenty-two scan tables
+without the datasheet PDFs. Another rig needs only the twenty-three scan tables
 rebuilt, from two inputs:
 
 - **The spectrum of the light source**, one measurement per channel. No public

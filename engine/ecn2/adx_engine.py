@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Vision3 scanner density -> ADX16 (SMPTE ST 2065-3) on Academy Printing Density.
+"""Vision3 scanner density -> ADX16 and ADX10 (SMPTE ST 2065-3) on Academy Printing Density.
 
-The ECN-2 branch's primary route: one stock-blind ADX16 cube into ACES.
+The ECN-2 branch's route into ACES: one stock-blind cube in two encodings.
 The scan-side model is the negative family's: the shared family dye basis,
 the film digitiser's LED SPD, an optional camera SSF, a Gauss-Newton unmix
 per lattice node. Two things distinguish the output side:
@@ -17,6 +17,13 @@ per lattice node. Two things distinguish the output side:
     "ADX (16-bit)") consumes it directly. The float cube is not rounded to an
     integer code; the standard's ROUND is a storage matter for integer files.
 
+ADX10. A second cube carries the same densities as
+    ADX10 = k * (APD - APD_Dmin) * 500 + 95 = (ADX16 - 1520) / 16 + 95,
+written as code value / 1023 for ADX10_to_ACES (Resolve: "ADX (10-bit)"). Codes above
+1023 (k * APD > 1.856 D) stay above 1.0: a clip at the nodes would darken the cells beside
+them. Between float nodes the two cubes give the same picture; an integer 10-bit file in
+between would clip and round.
+
 Dmin. The cube's input axis excludes D-min: the roll anchor divides the base
 and orange mask out of the linear frame, which is a subtraction of INTEGRATED
 densities, so the cube receives the image dyes as the LEDs see them THROUGH the
@@ -31,6 +38,7 @@ about it is reported as the bound on that averaging.
 
 Usage:
     python3 engine/ecn2/adx_engine.py [--sensor none|<camera>] [--out-cube P]
+--out-cube writes the ADX16 cube alone, at P.
 The default sensor writes builds/monochrome/ecn2/; a named sensor writes
 builds/<Body>/ecn2/ (unrecorded in the cube manifest by design).
 """
@@ -48,6 +56,7 @@ K_ADX = np.array([1.00, 0.92, 0.95])     # ST 2065-3 eq. 1 per-channel factors
 ADX16_GAIN, ADX16_OFFSET, ADX16_MAX = 8000.0, 1520.0, 65535.0
 ADX10_GAIN, ADX10_OFFSET, ADX10_MAX = 500.0, 95.0, 1023.0
 CUBE_NAME = "Vision3 to ADX16.cube"
+CUBE10_NAME = "Vision3 to ADX10.cube"
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--sensor", default="none",
@@ -195,7 +204,7 @@ for name, fn in (("tetrahedral", tetralerp), ("trilinear", trilerp)):
     pl = adx16_decode(fn(lut, sv))
     print("LUT 65^3 %-11s: RMSE %.4f D  max %.4f D  [APD, working range]" % (name, np.sqrt(np.mean((pl - pv) ** 2)), np.max(np.abs(pl - pv))))
 c10 = adx10_code(pv)
-print("ADX10 headroom: %.1f%% of working-range probes would clip at 1023 (k*APD > 1.856 D); max k*APD %.3f D"
+print("ADX10 headroom: %.1f%% of working-range probes lie above code 1023 (k*APD > 1.856 D; kept above 1.0 in the float cube); max k*APD %.3f D"
       % (100 * np.mean((c10 > ADX10_MAX).any(1)), float((K_ADX * pv).max())))
 d_rp = pv - rp_fwd(gv)
 print("APD minus RP 180 on the same dye stacks: mean %s  max|.| %s D"
@@ -206,17 +215,29 @@ if args.out_cube: CUBE = Path(args.out_cube)
 elif MONO: CUBE = BUILDS / "monochrome" / "ecn2" / CUBE_NAME
 else: CUBE = BUILDS / sensor_stem(args.sensor) / "ecn2" / CUBE_NAME
 CUBE.parent.mkdir(parents=True, exist_ok=True)
-with open(CUBE, "w") as f:
-    f.write("# Vision3 scanner density -> ADX16 (SMPTE ST 2065-3) on Academy Printing Density (ST 2065-2); basis = shared image-dye set, family average of 50D/200T/250D/500T\n")
-    f.write("# INPUT  = scanner density / %.2f, D-MIN EXCLUDED (apply -log10(linear), subtract D-min, /%.2f before this LUT)\n" % (DMAX, DMAX))
-    f.write("# OUTPUT = ADX16 code value / 65535, i.e. (k*(APD - APD_Dmin)*8000 + 1520)/65535 with k = (1.00, 0.92, 0.95); feed to CSC.Academy.ADX16_to_ACES (Resolve: input colour space 'ADX (16-bit)')\n")
-    f.write("# scan side = LED x sensor x 10^-Dmin(l) (the anchor divides the mask out in integrated density); APD - APD_Dmin = APD(mask+dye) - APD(mask), the family-average traced Minimum Density curve as the mask\n")
-    f.write("# sensor: %s\n" % SENSOR_LABEL)
-    f.write("# %s\n" % dye_stamp(DATA / "films" / "Vision3_dye_density.json"))
-    f.write(cube_credit())
-    f.write("LUT_3D_SIZE %d\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 1 1 1\n" % SZ)
-    for v in np.clip(lut, 0, 1).transpose(2, 1, 0, 3).reshape(-1, 3):
-        f.write("%.6f %.6f %.6f\n" % (v[0], v[1], v[2]))
+OUT16 = "ADX16 code value / 65535, i.e. (k*(APD - APD_Dmin)*8000 + 1520)/65535 with k = (1.00, 0.92, 0.95); feed to CSC.Academy.ADX16_to_ACES (Resolve: input colour space 'ADX (16-bit)')"
+OUT10 = "ADX10 code value / 1023, i.e. (k*(APD - APD_Dmin)*500 + 95)/1023 with k = (1.00, 0.92, 0.95), values above 1023 kept; feed to CSC.Academy.ADX10_to_ACES (Resolve: input colour space 'ADX (10-bit)')"
+def write_cube(path, name, output, values):
+    with open(path, "w") as f:
+        f.write("# Vision3 scanner density -> %s (SMPTE ST 2065-3) on Academy Printing Density (ST 2065-2); basis = shared image-dye set, family average of 50D/200T/250D/500T\n" % name)
+        f.write("# INPUT  = scanner density / %.2f, D-MIN EXCLUDED (apply -log10(linear), subtract D-min, /%.2f before this LUT)\n" % (DMAX, DMAX))
+        f.write("# OUTPUT = %s\n" % output)
+        f.write("# scan side = LED x sensor x 10^-Dmin(l) (the anchor divides the mask out in integrated density); APD - APD_Dmin = APD(mask+dye) - APD(mask), the family-average traced Minimum Density curve as the mask\n")
+        f.write("# sensor: %s\n" % SENSOR_LABEL)
+        f.write("# %s\n" % dye_stamp(DATA / "films" / "Vision3_dye_density.json"))
+        f.write(cube_credit())
+        f.write("LUT_3D_SIZE %d\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 1 1 1\n" % SZ)
+        for v in values.transpose(2, 1, 0, 3).reshape(-1, 3):
+            f.write("%.6f %.6f %.6f\n" % (v[0], v[1], v[2]))
+
+write_cube(CUBE, "ADX16", OUT16, np.clip(lut, 0, 1))
+if not args.out_cube:
+    lut10 = ((lut * ADX16_MAX - ADX16_OFFSET) / (ADX16_GAIN / ADX10_GAIN) + ADX10_OFFSET) / ADX10_MAX
+    write_cube(CUBE.with_name(CUBE10_NAME), "ADX10", OUT10, lut10)
+    d16 = adx16_decode(read_cube(CUBE, SZ)); d10 = (read_cube(CUBE.with_name(CUBE10_NAME), SZ) * ADX10_MAX - ADX10_OFFSET) / ADX10_GAIN / K_ADX
+    gap = float(np.abs(d16 - d10).max())
+    print("%s: %.1f%% of nodes above code 1023; max |APD| difference from the ADX16 cube %.1e D" % (CUBE10_NAME, 100 * np.mean((lut10 > 1).any(-1)), gap))
+    if gap > 2e-5: raise SystemExit("the ADX10 cube departs from the ADX16 cube by %.1e D" % gap)
 
 # ---- validate the serialized, six-decimal artifact (not the in-memory LUT) ----
 wl = read_cube(CUBE, SZ)

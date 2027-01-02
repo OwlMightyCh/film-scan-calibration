@@ -38,7 +38,7 @@ Every control, range, step, label and layer basis is parsed from the two DCTL fi
 
 ECN-2 CHAIN (per pixel): kin = clip(D / 3.30, 0, 1) -> builds/<sensor>/ecn2/Vision3 to ADX16.cube -> ADX16 code value
   -> [EXPERIMENTAL, --crosstalk: Density Crosstalk ADX16.dctl, a 3x3 matrix in APD about the stock's mid-grey pivot]
-  -> Printer Lights ADX16.dctl (Trim R/G/B fitted, Exposure, Grey Lift and Locus Stock held) -> Academy ADX16 decode -> CIELAB (D65).
+  -> Printer Lights ADX.dctl (Trim R/G/B fitted, Exposure, Grey Lift and Locus Stock held) -> Academy ADX16 decode -> CIELAB (D65).
   No clamp stands in this chain; the density residual is in Academy Printing Density (D).
 
 TARGET (the engine's model; nothing measured). For each light case a model of the stock renders the 24 patches from the

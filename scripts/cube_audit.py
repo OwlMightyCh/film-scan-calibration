@@ -568,7 +568,7 @@ def dye_policy_problems(builds: Path, data_films: Path, dctl_dir: Path) -> tuple
         if problem:
             problems.append(problem)
     # A dye-derived DCTL opens with one stamp per dye file it reads.
-    for name in ("Density Crosstalk", "Print Adjustment", "Printer Lights ADX16"):
+    for name in ("Density Crosstalk", "Print Adjustment", "Printer Lights ADX"):
         path = dctl_dir / f"{name}.dctl"
         if not path.exists():
             continue

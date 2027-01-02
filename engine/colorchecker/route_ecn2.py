@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ECN-2 ADX16 route of the ColorChecker calibration: Vision3 to ADX16.cube then Printer Lights ADX16.dctl.
+"""ECN-2 ADX16 route of the ColorChecker calibration: Vision3 to ADX16.cube then Printer Lights ADX.dctl.
 
 Holds everything specific to the ECN-2 route. The route-neutral core is colorchecker_calibration.py; the route
 object is `Ecn2Route` (one interface with route_c41.Setup, documented at the head of colorchecker_calibration.py).
@@ -7,11 +7,11 @@ object is `Ecn2Route` (one interface with route_c41.Setup, documented at the hea
 CHAIN (per pixel, all arrays (n, 3)):
   scanner density D = -log10(EXR value)                    (the EXRs carry the roll anchor, film base = 1.0)
   kin = clip(D / 3.30, 0, 1) -> builds/<sensor>/ecn2/Vision3 to ADX16.cube (tetrahedral) -> ADX16 code value CV
-  -> Printer Lights ADX16.dctl: CV += (Exposure and trim along the neutral series + grey trim) * k * 8000/65535 (engine/ecn2 emulation)
+  -> Printer Lights ADX.dctl: CV += (Exposure and trim along the neutral series + grey trim) * k * 8000/65535 (engine/ecn2 emulation)
   -> Academy ADX16 decode to ACES2065-1 -> CIELAB with a D65 white.
-Printer Lights ADX16.dctl has no output clamp; the measurement path clips scanner density to the 3.30 corridor as the preshaper does. Trim R/G/B are fitted; Exposure and Locus Stock are held fixed.
+Printer Lights ADX.dctl has no output clamp; the measurement path clips scanner density to the 3.30 corridor as the preshaper does. Trim R/G/B are fitted; Exposure and Locus Stock are held fixed.
 
-OPTIONAL NODE (--crosstalk, EXPERIMENTAL, unpublished): Vision3 to ADX16.cube -> Density Crosstalk ADX16.dctl -> Printer Lights ADX16.dctl -> ADX (16-bit).
+OPTIONAL NODE (--crosstalk, EXPERIMENTAL, unpublished): Vision3 to ADX16.cube -> Density Crosstalk ADX16.dctl -> Printer Lights ADX.dctl -> ADX (16-bit).
   The node is a 3x3 matrix on the untrimmed APD about the stock's mid-grey pivot P: APD += (M - I)(APD - P), M = Sn C Sn^-1 (Layer Basis on)
   or M = C (off), C the nine sliders; the CV encoding follows ST 2065-3 (k = 1.00, 0.92, 0.95). The measurement passes through the node
   (numpy emulation, vectorised over rows and parameter sets) before Printer Lights; the target path (target_cv, target_lab, target_ref)
@@ -32,7 +32,7 @@ from engine.common.lut import read_cube, tetralerp_unit               # noqa: E4
 from engine.common.spectral import interp_lin                         # noqa: E402
 
 KEYS = tuple(v3.STOCKS)
-PL_DCTL = ROOT / "dctl" / "output" / "Printer Lights ADX16.dctl"
+PL_DCTL = ROOT / "dctl" / "output" / "Printer Lights ADX.dctl"
 XT_DCTL = ROOT / "dctl" / "experimental" / "Density Crosstalk ADX16.dctl"
 CUBE_REL = Path("ecn2") / "Vision3 to ADX16.cube"
 
@@ -49,7 +49,7 @@ OFFD = ("cRG", "cRB", "cGR", "cGB", "cBR", "cBG")
 PARAMS_XT = PARAMS_ECN2 + DIAG + OFFD
 LEGEND_TOL = 6e-5
 XT_NODE = "Density Crosstalk ADX16 (EXPERIMENTAL)"
-XT_CHAIN = "Vision3 to ADX16.cube -> Density Crosstalk ADX16 -> Printer Lights ADX16 -> ADX (16-bit)"
+XT_CHAIN = "Vision3 to ADX16.cube -> Density Crosstalk ADX16 -> Printer Lights ADX -> ADX (16-bit)"
 STAGES_ECN2 = [
     dict(name="S0", params=(), fit="none", basis="off", text="no correction"),
     dict(name="S1", params=PARAMS_ECN2, fit="greys", basis="off", text="Trim R/G/B, greys 19-24 only (grey-patch frame model match)"),
@@ -81,14 +81,14 @@ XT_CAVEATS = (
 )
 ECN2_FOOTNOTE = ("Held-out: each usable patch except Neutral 5 is withheld and every stage refitted on the remaining patches, starting from the defaults and the same fold's earlier stages only; Neutral 5 anchors the target and is never held out. The stage fitted on the greys only (S1) does not refit for a colour patch: colour patches are out-of-fit and score their ordinary dE. Scores are conditional on the N5 anchor and the model.")
 ECN2_SAME_MASTER = ("Target and measurement pass through the same Exposure, Grey Lift and Locus Stock, with the stock's grey trims when Locus Stock is set; the fit then holds only for those settings.")
-ECN2_SCOPE = ("Trim R/G/B were estimated on one frame as a frame model match: they make this frame resemble the model through the chain. They hold this frame's light colour, the rig and any constant processing offset, and they are tied to the current Exposure, Grey Lift and Locus Stock. With Locus Stock set they are offsets from its grey trims; with Locus Stock Off they are the whole trim. They serve as the once-per-stock-and-rig trims of Printer Lights ADX16.dctl only when the frame shows the chart under the stock's balance light at normal exposure; check them on a second frame before reusing them across rolls.")
+ECN2_SCOPE = ("Trim R/G/B were estimated on one frame as a frame model match: they make this frame resemble the model through the chain. They hold this frame's light colour, the rig and any constant processing offset, and they are tied to the current Exposure, Grey Lift and Locus Stock. With Locus Stock set they are offsets from its grey trims; with Locus Stock Off they are the whole trim. They serve as the once-per-stock-and-rig trims of Printer Lights ADX.dctl only when the frame shows the chart under the stock's balance light at normal exposure; check them on a second frame before reusing them across rolls.")
 ECN2_N5_NOTE = ("Neutral 5 neutral trims (diagnostic): the Trim R and Trim B that make this frame's Neutral 5 decode with equal AP0 channels, with Trim G at 0, and the a* and b* the entered (rounded) values give. Brightness stays with Exposure; a change of Exposure, Grey Lift or Locus Stock needs a new solve. They answer the Printer Lights instruction to dial the sliders on a known neutral at normal exposure, and serve as stock-and-rig trims only for a frame under the stock's balance light at normal exposure, checked on a second frame. The fit above matches the model. At normal exposure, Exposure 0, Grey Lift Off and Locus Stock set, the model's own Neutral 5 decodes within 0.26 of neutral in a* and b* on the camera builds checked, and within 1.35 with Grey Lift on ACES 2, where the decode itself leaves a small cast.")
 ECN2_PREVIEW_NOTE = ("Previews decode ADX16 to ACES and map ACES2065-1 to Display P3 with a plain Reinhard curve. They are not the ACES Output Transform and serve only to check the windows and the direction of the correction.")
 ECN2_ROLL_TEXT = ("Illustration only; the tool makes no per-frame decision. "
                   "The after render applies the recommended Trim R/G/B with the run's Exposure, Grey Lift and Locus Stock.")
 
 
-# ---------------- Printer Lights ADX16.dctl parsing ----------------
+# ---------------- Printer Lights ADX.dctl parsing ----------------
 _LEGEND = re.compile(r"^//\s+(\d+)\s+Vision3 (\S+)\s+"
                      r"grey trims R/G/B ([+-]\d+\.\d+)/([+-]\d+\.\d+)/([+-]\d+\.\d+) D\s*$", re.M)
 _NUMF = r"(-?\d+\.\d+(?:e[+-]\d+)?)f"
@@ -98,7 +98,7 @@ _TABLES = {}
 
 
 def parse_printer_lights(path=PL_DCTL):
-    """{stock key: dict(grey (3,), series, lift {menu identifier: stops}, id)} from Printer Lights ADX16.dctl.
+    """{stock key: dict(grey (3,), series, lift {menu identifier: stops}, id)} from Printer Lights ADX.dctl.
 
     Grey trims come from the `br/bg/bb` lines and are cross-checked against the legend comment within 6e-5; the neutral
     series come from the comment lines the generator holds equal to its tables. Raises ValueError on a mismatch or a missing stock."""
@@ -331,7 +331,7 @@ class Ecn2Route:
         try:
             tab = parse_printer_lights()[stock]
         except ValueError as e:
-            cc.fail("Printer Lights ADX16.dctl: %s" % e)
+            cc.fail("Printer Lights ADX.dctl: %s" % e)
         self.grey = np.array(tab["grey"], float) if self.locus else np.zeros(3)
         self.lift = tab["lift"][self.grey_lift] if self.locus else 0.0
         self.stock_tab = dict(grey=self.grey, series=tab["series"]) if self.locus else None
@@ -397,7 +397,7 @@ class Ecn2Route:
 
     # ---- chain ----
     def chain_cv(self, cv, trims, xt=None):
-        """CV (n, 3) through Printer Lights ADX16.dctl at the run's Exposure, Grey Lift and Locus Stock; trims (3,) or (n, 3) are the user's.
+        """CV (n, 3) through Printer Lights ADX.dctl at the run's Exposure, Grey Lift and Locus Stock; trims (3,) or (n, 3) are the user's.
 
         xt = (C, basis) puts Density Crosstalk ADX16 (Hold Neutral off) in front: C (3, 3) or (n, 3, 3), basis "off" or
         "stock". None leaves the crosstalk at its defaults, a no-op."""
@@ -612,7 +612,7 @@ class Ecn2Route:
             dc = cc.CompiledDctl(PL_DCTL, cc.parse_controls(PL_DCTL), tmp)
             vv = dict(trimR=vals["trimR"], trimG=vals["trimG"], trimB=vals["trimB"], exposure=self.exposure,
                       stock=self.menu_index("stock", self.stock_id) if self.locus else 0, shadows=0.0,
-                      greylift=self.menu_index("greylift", self.grey_lift))
+                      greylift=self.menu_index("greylift", self.grey_lift), encoding=0)
             if self.crosstalk:
                 xc = cc.CompiledDctl(XT_DCTL, self.xt, tmp)
                 X = xc.run(self.xt_values(vals, basis), X)
@@ -626,14 +626,14 @@ class Ecn2Route:
         return v
 
     def cc_fail_text(self, dk):
-        both = "Density Crosstalk ADX16.dctl and Printer Lights ADX16.dctl" if self.crosstalk else "DCTL"
+        both = "Density Crosstalk ADX16.dctl and Printer Lights ADX.dctl" if self.crosstalk else "DCTL"
         return "FAIL: max |dD| %.3g D exceeds %.0e D between the compiled %s and the Python emulation." % (dk, cc.COMPILED_TOL, both)
 
     def cc_pass_text(self, dk, n):
         if self.crosstalk:
             return ("PASS: max |dD| %.3g D (limit %.0e D) over %d usable patches through the compiled Density Crosstalk ADX16.dctl "
-                    "and Printer Lights ADX16.dctl." % (dk, cc.COMPILED_TOL, n))
-        return "PASS: max |dD| %.3g D (limit %.0e D) over %d usable patches through the compiled Printer Lights ADX16.dctl." % (dk, cc.COMPILED_TOL, n)
+                    "and Printer Lights ADX.dctl." % (dk, cc.COMPILED_TOL, n))
+        return "PASS: max |dD| %.3g D (limit %.0e D) over %d usable patches through the compiled Printer Lights ADX.dctl." % (dk, cc.COMPILED_TOL, n)
 
     def preview_rgb(self, cv):
         """CV (n, 3) -> 8-bit sRGB-encoded Display P3: ADX16 decode, Reinhard, no tone mapping beyond it."""
@@ -662,7 +662,7 @@ class Ecn2Route:
     def settings(self, rec_stage, rec_vals):
         vals = dict(trimR=rec_vals["trimR"], trimG=rec_vals["trimG"], trimB=rec_vals["trimB"], exposure=self.exposure,
                     stock=self.menu_index("stock", self.stock_id) if self.locus else 0, shadows=0.0,
-                      greylift=self.menu_index("greylift", self.grey_lift))
+                      greylift=self.menu_index("greylift", self.grey_lift), encoding=0)
         out = dict(printer_lights={self.ctl[n]["label"]: cc.fval(self, n, vals[n]) for n in self.pl_names})
         if self.crosstalk:
             xv = self.xt_values(rec_vals, rec_stage["basis"])
@@ -729,15 +729,15 @@ class Ecn2Route:
         out = []
         if xt:
             out.append("<h3>%s: Density Crosstalk ADX16.dctl</h3>" % cc.html.escape(XT_NODE) + cc.table(["Control", "Value"], list(xt.items())))
-        out.append("<h3>Printer Lights ADX16.dctl</h3>" + cc.table(["Control", "Value"], list(R["settings"]["printer_lights"].items())))
+        out.append("<h3>Printer Lights ADX.dctl</h3>" + cc.table(["Control", "Value"], list(R["settings"]["printer_lights"].items())))
         if xt:
             out.append("<p>Resolve chain from the anchored EXR: Preshaper 3.3.dctl (linear to density over the 3.30 corridor), then "
                        "builds/%s/ecn2/Vision3 to ADX16.cube with tetrahedral interpolation, then Density Crosstalk ADX16.dctl "
-                       "(experimental), then Printer Lights ADX16.dctl, then the ADX (16-bit) input transform into ACES (%s).</p>"
+                       "(experimental), then Printer Lights ADX.dctl, then the ADX (16-bit) input transform into ACES (%s).</p>"
                        % (cc.html.escape(R["inputs"]["sensor"]), cc.html.escape(XT_CHAIN)))
         else:
             out.append("<p>Resolve chain from the anchored EXR: Preshaper 3.3.dctl (linear to density over the 3.30 corridor), then "
-                       "builds/%s/ecn2/Vision3 to ADX16.cube with tetrahedral interpolation, then Printer Lights ADX16.dctl, then the "
+                       "builds/%s/ecn2/Vision3 to ADX16.cube with tetrahedral interpolation, then Printer Lights ADX.dctl, then the "
                        "ADX (16-bit) input transform into ACES.</p>" % cc.html.escape(R["inputs"]["sensor"]))
         if nt:
             out.append("<h3>Neutral 5 neutral trims (diagnostic)</h3>" + cc.table(["Item", "Value"], [
@@ -787,7 +787,7 @@ class Ecn2Route:
             for k_, v in R["settings"]["density_crosstalk"].items():
                 print("  %-22s %s" % (k_, v))
             print("Chain: %s" % XT_CHAIN)
-        print("Printer Lights ADX16.dctl")
+        print("Printer Lights ADX.dctl")
         for k_, v in R["settings"]["printer_lights"].items():
             print("  %-22s %s" % (k_, v))
         nt = R["extra"].get("n5_neutral_trims")

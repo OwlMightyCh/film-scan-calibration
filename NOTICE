@@ -29,7 +29,7 @@ converted to another format.
 
 1. The tables. Every .cube file attached to the releases: scanner density to
    Status M density, the RA-4 and minilab print emulations, slide film to D50
-   XYZ, Vision3 to ADX16 and Vision3 to the scene.
+   XYZ, Vision3 to ADX16, Vision3 to ADX10 and Vision3 to the scene.
 
 2. The fitted dyes. The cyan, magenta and yellow curves of twelve colour
    negative films. No manufacturer publishes them. This project estimated them
@@ -49,7 +49,7 @@ converted to another format.
        data/films/Pro400H_dye_density.json
 
 3. The computed numbers inside the DCTL nodes. The neutral series of each
-   film behind Locus Stock, the grey trims of Printer Lights ADX16, the layer
+   film behind Locus Stock, the grey trims of Printer Lights ADX, the layer
    bases of Density Crosstalk, and the curve and strengths of Print Shadows.
 
 4. The programs. Among them the dye fit, the solve from a scan to dye amounts

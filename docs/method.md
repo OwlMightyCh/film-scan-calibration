@@ -390,7 +390,7 @@ code values (SMPTE ST 2065-3) over Academy Printing Density, the quantity a
 motion picture printer sees through the negative, before entering the Academy
 decode with per-channel printer-light trims. Decoded in an ACES timeline, a
 datasheet-exposed 18% grey lands at 0.18, and the ACES output transform renders
-the image. Because that decode assumes a reference film the stock does not
+the image. A second table carries the same densities as ADX10 code values. Because that decode assumes a reference film the stock does not
 match, its accuracy bound is scored against the scene-referred route as a model
 reference. Resolve's built-in "LMT Kodak 2383 Print Film Emulation" may
 optionally follow the decode for a print-through look.

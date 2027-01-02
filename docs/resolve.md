@@ -26,7 +26,7 @@ nodes, which the free edition does not run.
 
 From the [latest release](../../../releases/latest), download the `.dctl`
 files, the scan-table archive for the camera, and the print tables for the
-stock being graded. The tables unpack to about 1.6 GB in all, so the release
+stock being graded. The tables unpack to about 1.7 GB in all, so the release
 carries them as archives. The two archives one grade needs come to about 60 MB.
 Each camera archive holds the build for that body, and `monochrome.7z` holds
 the general build for a monochrome camera. A monochrome camera with a
@@ -508,7 +508,7 @@ The [ColorChecker calibration](colorchecker.md) fits the trims of the ADX16 rout
 Its values do not carry over to node 2 of this chain.
 
 The **ADX16 route** leads into an ACES timeline, for a project that is graded there. One
-table serves all four stocks, mapping the scan to ADX16 code values (SMPTE ST
+table serves all four stocks, mapping the scan to ADX code values (SMPTE ST
 2065-3) over Academy Printing Density, the quantity a motion picture printer
 sees through the negative. After the Academy decode and printer-light trims, a
 datasheet-exposed 18% grey decodes to 0.18 in ACES, and the ACES output
@@ -517,14 +517,27 @@ transform renders the image.
 ```
 1  Preshaper 3.3.dctl              linear to density, over the 3.30 corridor
 2  Vision3 to ADX16.cube           scanner density to ADX16 code values
-3  Printer Lights ADX16.dctl       balance, exposure and shadows; Locus Stock set to the roll's stock
+3  Printer Lights ADX.dctl         Encoding ADX16; balance, exposure and shadows; Locus Stock set to the roll's stock
 4  ADX decode                      input colour space ADX (16-bit), i.e. CSC.Academy.ADX16_to_ACES, into the ACES timeline
 ```
+
+The same chain runs on ADX10, a scale that is easier to read on the scopes:
+
+| | ADX16 | ADX10 |
+|---|---|---|
+| **Node 2** | `Vision3 to ADX16.cube` | `Vision3 to ADX10.cube` |
+| **Node 3, Encoding** | ADX16 | ADX10 |
+| **Node 4, input colour space** | ADX (16-bit) | ADX (10-bit) |
+| **Film base, code value** | 1520 | 95 |
+
+Switch all three together. A mix gives a strong colour cast. The picture and every slider
+value are the same in both. Values above code 1023 pass from node to node in floating
+point; do not store ADX10 in an integer file.
 
 | Setting | What it means |
 |---|---|
 | **Corridor** | 3.30. Node 1 is shared with the C-41 path |
-| **One table, four stocks** | 50D, 200T, 250D and 500T all use the same table, built on the family-average dye basis. Stock selection enters only at node 3, through the printer-light trims and Locus Stock menu |
+| **One table, four stocks** | 50D, 200T, 250D and 500T all use the same table of an encoding, built on the family-average dye basis. Stock selection enters only at node 3, through the printer-light trims and Locus Stock menu |
 | **Printer lights** | The Academy decode assumes a reference film this stock does not meet, leaving a balance offset and grey-axis channel spread. Locus Stock applies modelled grey trims that place a datasheet-exposed 18% grey at 0.18 on each channel after decoding, with Grey Lift Off. Without them, that grey decodes 0.34 stops dark on 50D, 0.58 on 250D and 0.08 on 200T, and 0.07 stops bright on 500T. Because the rig and roll add their own offset, dial the sliders once per stock and rig on a known neutral. They act as offsets from the grey trims. With Locus Stock set, a trim is worth its density at mid-grey and shrinks towards the unexposed film, where 30–61% of it is left. The black takes less tint than from a constant density, and a slight cast can remain. The [ColorChecker calibration](colorchecker.md) reports trims from a chart frame: a fit to the engine's model, and separate Neutral 5 trims that make the chart's own mid-grey decode neutral |
 | **Locus Stock (node 3)** | Set it to the roll's stock. Exposure, Shadows, Grey Lift and the trims along the film's curve need it. With Locus Stock Off, the grey trims are absent, the sliders carry the whole trim, Exposure adds one density to every tone, the black included, and an ACES exposure change after node 4 roughly halves the cast |
 | **Exposure (node 3)** | Corrects the camera exposure of a frame, in stops. It moves each tone along the stock's own curve, and the unexposed film stays close to black. Use it for a frame that is too dark or too bright. Large positive settings also lift the black and the noise of deep shadows |

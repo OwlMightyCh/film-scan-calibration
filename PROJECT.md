@@ -67,7 +67,7 @@ their capture setup inform the apparatus parameters. This pipeline is independen
 | | State |
 |---|---|
 | Reversal | 4 stocks, complete |
-| ECN-2 / Vision3 | 2393 print cube as the primary route, SDR and HDR; ADX16 cube as the route into ACES; 4 per-stock scene-linear cubes as the scene-referred path |
+| ECN-2 / Vision3 | 2393 print cube as the primary route, SDR and HDR; ADX16 and ADX10 cubes as the route into ACES; 4 per-stock scene-linear cubes as the scene-referred path |
 | C-41 | fleet complete at 12 stocks, each with a print emulation |
 | Qualitative use on real film | **passing**: in use, behaving as intended |
 | ColorChecker calibration | experimental model matching; C-41 route tested on six real chart frames, ECN-2 route on synthetic charts only |
@@ -318,7 +318,7 @@ engine/
     adx_validate.py             scores the ADX16 decode against the scene
                                 engine's model
     annexc_check.py             the dye model against S-2008-002 Annex C
-    printer_lights_dctl.py      writes Printer Lights ADX16.dctl; checks it
+    printer_lights_dctl.py      writes Printer Lights ADX.dctl; checks it
                                 compiles as C
     v3_scene_engine.py          scanner density -> scene-linear DWG, per stock
     v3_basis_build.py           the family-average Vision3 dye basis
@@ -333,7 +333,7 @@ engine/
     route_c41.py                C-41 route, greys: slopes and Gain R/G/B
     colour_matrix.py            C-41 route, colours: the matrix of a second
                                 Density Crosstalk node, per print table
-    route_ecn2.py               ECN-2 route: Trim R/G/B of Printer Lights ADX16
+    route_ecn2.py               ECN-2 route: Trim R/G/B of Printer Lights ADX
   (digitisation, QA tooling and the error-budget instruments are not
   distributed)
 builds/           engine-generated cubes: monochrome/, print/ and one
@@ -345,7 +345,7 @@ scripts/
 dctl/             the DCTLs, also release assets. Hand-written except Print
                   Adjustment.dctl (engine/c41/locus_follow_dctl.py), Density
                   Crosstalk.dctl (engine/c41/crosstalk_dctl.py) and Printer
-                  Lights ADX16.dctl (engine/ecn2/printer_lights_dctl.py)
+                  Lights ADX.dctl (engine/ecn2/printer_lights_dctl.py)
   shapers/        Preshaper 3.3 (negative); the 5.0 and 5.25 reversal pairs
   output/         10^-D linearisation, XYZ D50 to DWG, printer lights,
                   print adjustment, density crosstalk, print shadows,
@@ -756,10 +756,14 @@ build) → the cube, on its own node, tetrahedral → `Postshaper 5.0.dctl` (or
   tone mapping follows.
 
 **ECN-2, ADX16 (into ACES):** anchored EXR → `Preshaper 3.3.dctl` →
-`builds/monochrome/ecn2/Vision3 to ADX16.cube` → `Printer Lights ADX16.dctl` →
+`builds/monochrome/ecn2/Vision3 to ADX16.cube` → `Printer Lights ADX.dctl` →
 ADX decode (input colour space ADX (16-bit), `CSC.Academy.ADX16_to_ACES`) →
 the ACES timeline.
 
+- **Two encodings, one picture.** `Vision3 to ADX10.cube` carries the same densities as
+  ADX10 codes, with `Encoding` ADX10 on the lights node and the input colour space ADX
+  (10-bit). Cube, node and decode change together. The two cubes agree within 6e-6 D on
+  every build. Codes above 1023 stay above 1.0 in the float cube.
 - The cube emits normalised code values, so no postshaper follows. The trim
   DCTL converts density sliders to code-value offsets with the ST 2065-3
   factors k = (1.00, 0.92, 0.95). Do not use `Density to Linear.dctl` here.
@@ -1882,9 +1886,9 @@ program against its own model. No row compares it with a real print.
 
 ### `adx_engine.py`
 
-The ECN-2 branch's route into ACES, and the only route by which the ADX16 cube is
+The ECN-2 branch's route into ACES, and the only route by which the ADX cubes are
 regenerated. It writes and validates
-`builds/monochrome/ecn2/Vision3 to ADX16.cube` at DMAX 3.30, shared with
+`builds/monochrome/ecn2/Vision3 to ADX16.cube` and its ADX10 partner at DMAX 3.30, shared with
 `Preshaper 3.3.dctl`. Its scan side is the LED, times the sensor when named,
 filtered by the family-average Minimum Density curve (register #17); the mask
 shifts the LED centroids by 0.5, 4.1 and 5.4 nm in R, G and B. Its output is
@@ -1899,7 +1903,7 @@ JSONs for the neutral-axis and family-mask checks.
 |---|---|
 | working-range corridor probe | dye 0–2.2 reaches scan density 2.18 of the 3.30 corridor, 66% occupancy |
 | serialised cube, APD, working range | tetrahedral RMSE 0.0003 / max 0.0074 D (trilinear 0.0006 / 0.0128 D) |
-| ADX16 code range | no clipping over the lattice; ADX10 would clip 16.1% of working-range probes, so ADX16 is the only supported target |
+| ADX16 code range | no clipping over the lattice. 16.1% of working-range probes lie above ADX10 code 1023: the float ADX10 cube keeps them, an integer 10-bit file would clip them |
 | neutral-axis check per stock (traced midscale and own mask, BARE LEDs, anchored as the DCTL does, unmixed through the family model, against the direct `APD(midscale) − APD(mask)`) | within 0.012 D on every stock |
 | family-mask bound per stock (own mask on the film, family mask in the cube, working box) | 0.001–0.012 D mean, up to 0.089 D in APD |
 | APD against RP 180, same dye stacks | 0.03 D in the mean, at most 0.24 D per channel |
@@ -1913,7 +1917,7 @@ check and a corner check.
   sets, 0.55–0.88 maximum on the ColorChecker. The route's accuracy bound per
   stock is the cube's figure, on this synthetic population.
 - The printer-light column adds per-channel APD trims to the code values before
-  the decode, as `Printer Lights ADX16.dctl` does, solved so the decoded 18%
+  the decode, as `Printer Lights ADX.dctl` does, solved so the decoded 18%
   grey lands at AP0 0.18 per channel. A per-channel gain on the decoded AP0 is
   a different operation, printed as a comparison only: it departs from the trim
   chain by up to 2.1 ΔE2000 on 250D (1.2 on the ColorChecker).
@@ -2178,7 +2182,7 @@ docs/colorchecker.md carries the method, use, verification and limitations.
   with Hold Neutral On, carries a colour matrix fitted to the published colours
   of a real chart, one per print cube. Bayer camera builds only; Pro 400H has no
   sensitivity data and no route.
-- **ECN-2 route:** Trim R/G/B of `Printer Lights ADX16.dctl`, scored after the
+- **ECN-2 route:** Trim R/G/B of `Printer Lights ADX.dctl`, scored after the
   Academy decode. Every camera build, monochrome included.
 - **The target of the greys and of ECN-2 is the engine's own model** of the stock
   under the declared light. The matrix is a colour rendering of scene colours. A
@@ -2224,7 +2228,8 @@ other:
 **Negative, ECN-2 (Vision3).** Corridor DMAX 3.3. Two routes fork at one input
 point (normalised scanner density, D-min excluded).
 
-- **Primary, ADX16.** `Vision3 to ADX16.cube`: one table for the family on the
+- **Into ACES, ADX16 and ADX10.** `Vision3 to ADX16.cube`, and the same densities in
+  `Vision3 to ADX10.cube`: one table for the family on the
   shared dye basis, read through the family-average traced mask. Node-solve
   mean residual 0.3986 D, above 0.02 on 36.8% of nodes (the mask raises the
   blue LED's tail, register #17). 65³ interpolation over the working range:
@@ -2292,6 +2297,7 @@ builds/monochrome/reversal/      engine/reversal/reversal_transform.py;
 builds/monochrome/ecn2/
   Vision3 to ADX16.cube          Vision3 -> ADX16 code values over Academy
                                  Printing Density, DMAX 3.3
+  Vision3 to ADX10.cube          the same densities as ADX10 code values
   Vision3 <Stock> to Scene DWG.cube
                                  per stock (50D, 200T, 250D, 500T): scanner density
                                  -> scene-linear DaVinci Wide Gamut (D65), DMAX 3.3,
@@ -2329,8 +2335,8 @@ dctl/ (also release assets)
   Density to Linear.dctl         10^-D linearisation plus AESTHETIC density trims
                                  (master/RGB offsets, output gain); trims at
                                  defaults on the D50 XYZ chain
-  Printer Lights ADX16.dctl      per-channel density trims in APD after the ADX16
-                                 cube, before the Academy decode; Locus Stock
+  Printer Lights ADX.dctl        per-channel density trims in APD after the ADX16
+                                 or ADX10 cube, before the Academy decode; Locus Stock
                                  applies the stock's grey trims and makes the trims,
                                  Exposure and Shadows follow its neutral series;
                                  Grey Lift shows 18% grey at 18%. Generated by
@@ -2358,15 +2364,15 @@ dctl/ (also release assets)
 ```
 
 **Shipped total:** 12 Status M cubes + 24 print cubes + 4 reversal cubes + 1
-Vision3 2393 print cube + 1 Vision3 ADX16 cube + 4 Vision3 scene cubes = 46
+Vision3 2393 print cube + 2 Vision3 ADX cubes + 4 Vision3 scene cubes = 47
 .cube files from the live engines, the set the manifest records. The seven Bayer
-camera builds and the sensor-specific monochrome build add 22 scan cubes each,
-176 in all, for 222 on the release. No analytic transform DCTL is generated on
+camera builds and the sensor-specific monochrome build add 23 scan cubes each,
+184 in all, for 231 on the release. No analytic transform DCTL is generated on
 either path.
 
 - **Release layout.** cube_manifest.json and the DCTLs are files of their own.
-  `print.7z` holds the 24 print cubes, `monochrome.7z` the 22 monochrome scan
-  cubes, and one archive per named build its 22. Each scan archive also holds its
+  `print.7z` holds the 24 print cubes, `monochrome.7z` the 23 monochrome scan
+  cubes, and one archive per named build its 23. Each scan archive also holds its
   `Printer Lights 2393.dctl`. The 5.0 shaper pair serves
   `monochrome.7z` and `QHYCCD_QHY600M-PH.7z`, the 5.25 pair every Bayer
   camera archive.
@@ -3404,7 +3410,7 @@ One frame per roll cannot separate the film, its age and process, the chart's li
 scanner model and the sheet's tracing. The tables follow the sheets, so an uncalibrated
 roll keeps this difference in its print.
 
-**Printer Lights ADX16's Locus Stock is checked against the scene engine's
+**Printer Lights ADX's Locus Stock is checked against the scene engine's
 model only.** No measured Vision3 exposure bracket exists. Exposure up on an
 underexposed frame keeps the larger residuals: mean up to 0.42, maximum up to 1.64
 ΔE2000 at two stops under, and 0.95 and 4.17 at three. Its grey trims and neutral series come from the

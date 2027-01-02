@@ -9,7 +9,7 @@ roll is a set of anchored linear EXRs from the converters
   (slopes), `Print Adjustment.dctl` (Gamma, Gain R/G/B) and an optional second
   `Density Crosstalk.dctl` (a colour matrix).
 - **ECN-2 ADX16 route.** The tool fits Trim R/G/B of
-  `Printer Lights ADX16.dctl`, scored after the Academy ADX16 decode.
+  `Printer Lights ADX.dctl`, scored after the Academy ADX16 decode.
 
 Reversal stocks have no route.
 
@@ -331,7 +331,8 @@ sensitivity data.
 
 The route follows the shipped chain from the anchored EXR: `Preshaper
 3.3.dctl`, `Vision3 to ADX16.cube` of the camera (tetrahedral), then
-`Printer Lights ADX16.dctl`, then the ADX (16-bit) input transform into ACES.
+`Printer Lights ADX.dctl`, then the ADX (16-bit) input transform into ACES. The trims are
+densities, so the same values serve the ADX10 chain.
 
 1. **Measurement.** The window medians pass through the camera's ADX16 table
    to ADX16 code values.
@@ -362,7 +363,7 @@ The route follows the shipped chain from the anchored EXR: `Preshaper
    LOCUS_FALLBACK for a patch with a channel whose input or destination lies
    beyond the ends of the neutral series while Exposure or Grey Lift moves the picture. Printer Lights has no output
    clamp, so INPUT_CLIP does not apply.
-6. **Compiled check.** `Printer Lights ADX16.dctl` compiles with `cc`, and the
+6. **Compiled check.** `Printer Lights ADX.dctl` compiles with `cc`, and the
    usable patches must agree with the Python emulation within 1e-5 D of
    printing density.
 7. **Report.** The settings table and the Resolve chain; the N5 exposure in

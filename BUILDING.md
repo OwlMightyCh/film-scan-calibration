@@ -16,7 +16,7 @@ deliverable of a build: a build is not finished until they have been read.
 | `engine/c41/minilab_print_engine.py` | Fujifilm negative through the digital minilab route on Crystal Archive (SDR), two scanner lights | 10 |
 | `engine/reversal/reversal_transform.py` | reversal scanner density to D50 XYZ colorimetric density | 4 |
 | `engine/ecn2/print2393_engine.py` | Vision3 scanner density printed on Vision Premier 2393, to Display P3, the primary route; also writes its `Printer Lights 2393.dctl` | 1 |
-| `engine/ecn2/adx_engine.py` | Vision3 scanner density to ADX16 over Academy Printing Density | 1 |
+| `engine/ecn2/adx_engine.py` | Vision3 scanner density to ADX16 and ADX10 over Academy Printing Density | 2 |
 | `engine/ecn2/v3_scene_engine.py` | Vision3 scanner density to scene-linear DaVinci Wide Gamut, per stock | 4 |
 
 Those forty-six are the cubes recorded in `builds/cube_manifest.json`.
@@ -232,9 +232,9 @@ measures the lifted shadows through the print cubes. It exits 1 on a failed chec
 cube change that moves a median, enter the new value in the file and in PROJECT.md, and
 judge the picture again.
 
-## Printer Lights ADX16 DCTL
+## Printer Lights ADX DCTL
 
-`Printer Lights ADX16.dctl` is generated, because its Locus Stock
+`Printer Lights ADX.dctl` is generated, because its Locus Stock
 menu carries a table of each Vision3 stock's neutral series. Regenerate it
 after any change to the Vision3 data or the scene engine, and after the
 ADX16 cubes are rebuilt, the per-camera cubes included:
@@ -254,7 +254,8 @@ stock's mid-grey at AP0 0.18 on each channel through the decode, and the stops o
 Lift, and writes them into the file. It then
 writes the file, compiles it as C and tests the compiled file. It stops with
 `ACCEPTANCE FAILED` and the failing checks when the emitted file misses its
-double-precision reference by more than 1e-5 D, departs from the full series
+double-precision reference by more than 1e-5 D, gives ADX10 and ADX16 densities more than
+1e-5 D apart, departs from the full series
 by more than 0.3 ΔE2000 between their ends, differs from the plain printer-light
 transform with the stock Off, changes the input with the stock Off and Exposure and
 trims at 0, places a stock's mid-grey more than 1e-4 off AP0 0.18 with Grey Lift Off,
@@ -274,7 +275,7 @@ its ECN-2 cube fails the run, and so does an empty set. The bracket table (repor
 enforced) gives mean/max ΔE2000 on the ColorChecker at ±1 to ±3 stops for
 equal printer lights, a gain in ACES and Exposure; `!` marks a miss of mean 1 /
 max 2. The full report lands in
-`builds/_forensics/printer_lights_adx16/report.json`, with the broad
+`builds/_forensics/printer_lights_adx/report.json`, with the broad
 reflectance sets, the differences beyond the ends of the series, and the
 comparison with each stock's own-dye APD and with Annex C.
 
@@ -312,10 +313,11 @@ camera. Their black amounts equal `BLACK` and `BLACK_SDR` of the engine.
 
 ### ADX16 and the scene
 
-The ADX16 route leads into an ACES timeline: a single
-stock-blind cube on the shared family-average dye basis, landing the scan on
+The ADX16 route leads into an ACES timeline: one run writes a single
+stock-blind cube in two encodings, `Vision3 to ADX16.cube` and `Vision3 to ADX10.cube`, on the shared family-average dye basis, landing the scan on
 ADX16 (SMPTE ST 2065-3) code values over Academy Printing Density as the entry
-into the Academy decode `ADX16_to_ACES`; PROJECT.md carries the route's
+into the Academy decode `ADX16_to_ACES`. The run stops when the two differ by more than
+2e-5 D. `--out-cube` writes the ADX16 cube alone. PROJECT.md carries the route's
 accuracy bound.
 
 ```
@@ -330,7 +332,7 @@ corners against their nodes under both lookups, and scores the decoded ADX
 result against the scene cube's; the exact engine without its cube is printed
 beside the scene cube as a diagnostic, and a trilinear line for the
 ColorChecker set only. Read its dE2000 lines. In Resolve the ADX16 cube is followed by "Printer
-Lights ADX16.dctl", then decoded with input colour space ADX (16-bit); the
+Lights ADX.dctl", then decoded with input colour space ADX (16-bit); the
 DCTL header carries the chain and the trim semantics. The ADX16 engine prints
 a neutral-axis check per stock, read with the bare LEDs and anchored as the
 DCTL does, and a family-mask bound per stock; read both after any change to
@@ -429,7 +431,7 @@ naming a body is strictly opt-in. Five engines accept it:
 `adx_engine.py` and `v3_scene_engine.py`. The RA-4 print engines do **not** and need not: their
 input domain is normalised Status M density, which the scan cube has already
 delivered, so a print cube is independent of the capture sensor, and a
-per-camera fleet is twenty-two cubes.
+per-camera fleet is twenty-three cubes.
 
 The value is a bare name resolved against `data/cameras/`, so
 `data/cameras/Fujifilm_GFX_100_ssf.json` is named as `Fujifilm_GFX_100`. A

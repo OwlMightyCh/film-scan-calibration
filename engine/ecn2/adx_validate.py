@@ -25,7 +25,7 @@ reflectances under the stock's scene illuminant. Route B is scored three ways:
 raw; after one scalar exposure trim placing the 18% grey at Y = 0.18 (the
 Academy unbuild anchors a REFERENCE negative's grey at 0.70 D, not this
 stock's); after per-channel APD TRIMS added to the encoded code values
-before the decode, exactly the operation 'Printer Lights ADX16.dctl'
+before the decode, exactly the operation 'Printer Lights ADX.dctl'
 performs (CV + trim * k * 8000/65535, k = 1.00/0.92/0.95), solved so the
 decoded 18% grey lands at AP0 0.18 each; and, as a separately named
 comparison only, after per-channel GAINS on the decoded AP0. The two are
@@ -61,7 +61,7 @@ def adx16_to_aces(cv):
     cid = cdd @ CDD_TO_CID
     logE = np.where(cid <= 0.6, np.interp(cid, LUT_1D[:, 0], LUT_1D[:, 1]), (100.0 / 55.0) * cid - REF_PT)
     return (10.0 ** logE) @ EXP_TO_ACES
-# 'Printer Lights ADX16.dctl': APD trims land on the normalised code values as
+# 'Printer Lights ADX.dctl': APD trims land on the normalised code values as
 # trim * k * 8000/65535 per channel, BEFORE the Academy decode.
 K_ST2065_3 = np.array([1.00, 0.92, 0.95]); D_TO_CV = 8000.0 / 65535.0
 def apply_apd_trims(cv, trims):
