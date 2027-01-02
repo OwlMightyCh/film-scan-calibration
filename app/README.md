@@ -189,7 +189,10 @@ The C-41 calibration is tested on two Portra 160 rolls and one roll each of
 Portra 800, Gold 200, Fujifilm 400 and Fujifilm 200, all scanned with a Sony a7R III. The
 Gold 200 and Fujifilm 200 chart frames reach a slope limit, so their values may be
 unreliable. The ECN-2 calibration has not been run on a scanned
-Vision3 roll.
+Vision3 roll. Version 0.4.10 fits its trims as constant densities and lists a Master
+density, which the current `Printer Lights ADX16.dctl` does not have. The trims agree
+with that node at mid-grey and differ in the shadows; the command-line tool fits them
+as the node applies them.
 </details>
 
 <details>

@@ -7,14 +7,14 @@ object is `Ecn2Route` (one interface with route_c41.Setup, documented at the hea
 CHAIN (per pixel, all arrays (n, 3)):
   scanner density D = -log10(EXR value)                    (the EXRs carry the roll anchor, film base = 1.0)
   kin = clip(D / 3.30, 0, 1) -> builds/<sensor>/ecn2/Vision3 to ADX16.cube (tetrahedral) -> ADX16 code value CV
-  -> Printer Lights ADX16.dctl: CV += (trim + master + locus d + grey trim) * k * 8000/65535 (engine/ecn2 emulation)
+  -> Printer Lights ADX16.dctl: CV += (Exposure and trim along the neutral series + grey trim) * k * 8000/65535 (engine/ecn2 emulation)
   -> Academy ADX16 decode to ACES2065-1 -> CIELAB with a D65 white.
-Printer Lights ADX16.dctl has no output clamp; the measurement path clips scanner density to the 3.30 corridor as the preshaper does. Trim R/G/B are fitted; Master and Locus Stock are held fixed.
+Printer Lights ADX16.dctl has no output clamp; the measurement path clips scanner density to the 3.30 corridor as the preshaper does. Trim R/G/B are fitted; Exposure and Locus Stock are held fixed.
 
 OPTIONAL NODE (--crosstalk, EXPERIMENTAL, unpublished): Vision3 to ADX16.cube -> Density Crosstalk ADX16.dctl -> Printer Lights ADX16.dctl -> ADX (16-bit).
   The node is a 3x3 matrix on the untrimmed APD about the stock's mid-grey pivot P: APD += (M - I)(APD - P), M = Sn C Sn^-1 (Layer Basis on)
   or M = C (off), C the nine sliders; the CV encoding follows ST 2065-3 (k = 1.00, 0.92, 0.95). The measurement passes through the node
-  (numpy emulation, vectorised over rows and parameter sets) before Printer Lights; the target path (master_cv, target_lab, target_ref)
+  (numpy emulation, vectorised over rows and parameter sets) before Printer Lights; the target path (target_cv, target_lab, target_ref)
   never does. Hold Neutral stays off in every stage. With crosstalk off the route computes exactly what it computed without the option.
 """
 import re, shutil, sys, tempfile, types
@@ -27,8 +27,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "engine" / "c41")); sys.path.insert(0, str(Path(__file__).resolve().parent))
 import colorchecker_calibration as cc                                             # noqa: E402
 import chart_model as cp                                                # noqa: E402
-import chart_model as ca                                              # noqa: E402
-import locus_follow_dctl as lf                                         # noqa: E402
 from engine.ecn2 import v3_scene_engine as v3, adx_validate as av, printer_lights_dctl as pl   # noqa: E402
 from engine.common.lut import read_cube, tetralerp_unit               # noqa: E402
 from engine.common.spectral import interp_lin                         # noqa: E402
@@ -69,10 +67,10 @@ ECN2_CAVEATS = (
     "The target is the engine's model of the stock, white-balanced on Neutral 5 under the declared spectrum: each layer's exposure is taken relative to that layer's exposure of Neutral 5, which removes the light's balance at Neutral 5 exactly. Other patches, the other greys included, keep light-dependent differences according to their spectra. It is not a film measurement.",
     "No measured check covers the ECN-2 chain end to end. The one comparison against measured negatives (the Academy's Annex C matrices for 5207 and 5219) tests the dye spectra, the mask and the responsivity tables along the neutral series, and no part of the scan side.",
     "The fit cannot tell a processing error from an error in the stock model, the scanner or the anchor. Measure the anchor first: an anchor error moves every patch.",
-    "Trim R/G/B are constant density offsets. They do not correct a toe or shoulder shape change, or a colour error that differs between patches.",
+    "With Locus Stock set, Trim R/G/B are shifts of exposure along the stock's neutral series, worth their density at mid-grey and less in the shadows; with Locus Stock Off they are constant density offsets. A true density error, such as fog or a wrong anchor, is then corrected in part only, and a chart cannot tell it from an exposure error. The trims do not correct a toe or shoulder shape change, or a colour error that differs between patches.",
     "The model treats the layers as independent (no interimage effect) and the layer sensitivities as fixed at every exposure.",
     "The chart's spectra are not measured; the two reference sets are scenarios. They start at 380 nm, so every light case leaves out the traced yellow-layer sensitivity below 380 nm (from 360 nm on 50D, 361 nm on 250D and 370 nm on 500T); the report states that band's share of the layer's exposure, and the alternatives table gives the effect of holding each patch's reflectance below 380 nm at its 380 nm value (lens transmission 1). 200T has no traced sensitivity below 380 nm, so the report states that band as untraced. Sensitivity beyond each curve's traced ends is zero in the model; the alternatives table gives the effect of tails capped by the other three Vision3 stocks.",
-    "A taking filter (an 85 on a tungsten stock in daylight) is not modelled. Under a light far from the stock's balance, the trims absorb the light's colour, and a constant trim cannot remove the change that light makes to each patch's exposure relative to Neutral 5.",
+    "A taking filter (an 85 on a tungsten stock in daylight) is not modelled. Under a light far from the stock's balance, the trims absorb the light's colour, and one trim per channel cannot remove the change that light makes to each patch's exposure relative to Neutral 5.",
     "The ADX16 cube serves every Vision3 stock with one family dye set and one family mask. The target passes through the same cube, so the fit shares that approximation and does not correct it.",
     "Colour error is scored after the Academy ADX16 decode, in CIELAB with a D65 white. Target and measurement pass through the same decode, so the fit does not correct the decode's reference-film assumption. The decode puts the model's own greys off neutral away from mid-grey.",
     "Held-out scores are conditional on the Neutral 5 anchor and the model; they do not show that the correction transfers to other frames.",
@@ -82,69 +80,54 @@ XT_CAVEATS = (
     "The model has no interimage effect. On the C-41 Gold 200 frame the full matrix lowered dE2000 mainly by flattening the film's saturation toward the model's; read a matrix stage's gain against the slope and trim stages before using it.",
 )
 ECN2_FOOTNOTE = ("Held-out: each usable patch except Neutral 5 is withheld and every stage refitted on the remaining patches, starting from the defaults and the same fold's earlier stages only; Neutral 5 anchors the target and is never held out. The stage fitted on the greys only (S1) does not refit for a colour patch: colour patches are out-of-fit and score their ordinary dE. Scores are conditional on the N5 anchor and the model.")
-ECN2_SAME_MASTER = ("Target and measurement pass through the same Master and Locus Stock, with the stock's grey trims when Locus Stock is set; the fit then holds only for that Master.")
-ECN2_SCOPE = ("Trim R/G/B were estimated on one frame as a frame model match: they make this frame resemble the model through the chain. They hold this frame's light colour, the rig and any constant processing offset, and they are tied to the current Master and Locus Stock. With Locus Stock set they are offsets from its grey trims; with Locus Stock Off they are the whole trim. They serve as the once-per-stock-and-rig trims of Printer Lights ADX16.dctl only when the frame shows the chart under the stock's balance light at normal exposure; check them on a second frame before reusing them across rolls.")
-ECN2_N5_NOTE = ("Neutral 5 neutral trims (diagnostic): the Trim R and Trim B that make this frame's Neutral 5 decode with equal AP0 channels, with Trim G at 0, and the a* and b* the entered (rounded) values give. Brightness stays with Master; a change of Master or Locus Stock needs a new solve. They answer the Printer Lights instruction to dial the sliders on a known neutral at normal exposure, and serve as stock-and-rig trims only for a frame under the stock's balance light at normal exposure, checked on a second frame. The fit above matches the model. At normal exposure, Master 0 and Locus Stock set, the model's own Neutral 5 decodes within 0.26 of neutral in a* and b* on the camera builds checked.")
+ECN2_SAME_MASTER = ("Target and measurement pass through the same Exposure, Grey Lift and Locus Stock, with the stock's grey trims when Locus Stock is set; the fit then holds only for those settings.")
+ECN2_SCOPE = ("Trim R/G/B were estimated on one frame as a frame model match: they make this frame resemble the model through the chain. They hold this frame's light colour, the rig and any constant processing offset, and they are tied to the current Exposure, Grey Lift and Locus Stock. With Locus Stock set they are offsets from its grey trims; with Locus Stock Off they are the whole trim. They serve as the once-per-stock-and-rig trims of Printer Lights ADX16.dctl only when the frame shows the chart under the stock's balance light at normal exposure; check them on a second frame before reusing them across rolls.")
+ECN2_N5_NOTE = ("Neutral 5 neutral trims (diagnostic): the Trim R and Trim B that make this frame's Neutral 5 decode with equal AP0 channels, with Trim G at 0, and the a* and b* the entered (rounded) values give. Brightness stays with Exposure; a change of Exposure, Grey Lift or Locus Stock needs a new solve. They answer the Printer Lights instruction to dial the sliders on a known neutral at normal exposure, and serve as stock-and-rig trims only for a frame under the stock's balance light at normal exposure, checked on a second frame. The fit above matches the model. At normal exposure, Exposure 0, Grey Lift Off and Locus Stock set, the model's own Neutral 5 decodes within 0.26 of neutral in a* and b* on the camera builds checked, and within 1.35 with Grey Lift on ACES 2, where the decode itself leaves a small cast.")
 ECN2_PREVIEW_NOTE = ("Previews decode ADX16 to ACES and map ACES2065-1 to Display P3 with a plain Reinhard curve. They are not the ACES Output Transform and serve only to check the windows and the direction of the correction.")
 ECN2_ROLL_TEXT = ("Illustration only; the tool makes no per-frame decision. "
-                  "The after render applies the recommended Trim R/G/B with the run's Master and Locus Stock.")
+                  "The after render applies the recommended Trim R/G/B with the run's Exposure, Grey Lift and Locus Stock.")
 
 
 # ---------------- Printer Lights ADX16.dctl parsing ----------------
-_LEGEND = re.compile(r"^//\s+(\d+)\s+Vision3 (\S+)\s+(\d+) knots, support g (-?\d+\.\d+)-(-?\d+\.\d+) D; "
+_LEGEND = re.compile(r"^//\s+(\d+)\s+Vision3 (\S+)\s+"
                      r"grey trims R/G/B ([+-]\d+\.\d+)/([+-]\d+\.\d+)/([+-]\d+\.\d+) D\s*$", re.M)
 _NUMF = r"(-?\d+\.\d+(?:e[+-]\d+)?)f"
 _GREY = re.compile(r"(?:else )?if \(stock == (LS_VISION3_\w+)\) \{ br = " + _NUMF + "; bg = " + _NUMF + "; bb = " + _NUMF + "; \\}")
+_LIFT = re.compile(r"if \(stock == (LS_VISION3_\w+) && greylift == (GL_\w+)\) gl = " + _NUMF + ";")
 _TABLES = {}
 
 
 def parse_printer_lights(path=PL_DCTL):
-    """{stock key: dict(curve, grey (3,), n_knots, support, id)} from Printer Lights ADX16.dctl.
+    """{stock key: dict(grey (3,), series, lift {menu identifier: stops}, id)} from Printer Lights ADX16.dctl.
 
-    Grey trims come from the `br/bg/bb` lines; each stock's Locus curve from the clamp line and the segment lines of its
-    chain block (the Print Adjustment parser's regexes and knot rule). Every stock is cross-checked against the legend
-    comment: knot count, support ends and grey trims within 6e-5. Raises ValueError on a mismatch or a missing stock."""
+    Grey trims come from the `br/bg/bb` lines and are cross-checked against the legend comment within 6e-5; the neutral
+    series come from the comment lines the generator holds equal to its tables. Raises ValueError on a mismatch or a missing stock."""
     key = str(path)
     if key in _TABLES:
         return _TABLES[key]
     text = Path(path).read_text()
+    series = pl.read_series(text)
+    lifts = {}
+    for ident, which, v in _LIFT.findall(text):
+        lifts.setdefault(ident, {})[which] = float(v)
     greys = {m.group(1): np.array([float(m.group(2)), float(m.group(3)), float(m.group(4))]) for m in _GREY.finditer(text)}
     legend = {m.group(2): m.groups() for m in _LEGEND.finditer(text)}
     out = {}
     for k in v3.STOCKS:
         if k not in legend:
             raise ValueError("%s: stock %s absent from the legend comment" % (Path(path).name, k))
-        _, _, nk, s0, s1, lr, lg, lb = legend[k]
+        _, _, lr, lg, lb = legend[k]
         ident = "LS_VISION3_" + k.upper()
-        blks = [b.group(1) for b in re.finditer(r"\n[ \t]*(?:else )?if \(stock == %s\)[ \t]*\n[ \t]*\{(.*?)\n[ \t]*\}" % re.escape(ident), text, re.S)
-                if ca._CLAMP.search(b.group(1))]
-        if len(blks) != 1:
-            raise ValueError("%s: %d locus blocks in the DCTL" % (k, len(blks)))
-        body = blks[0]
-        cl = ca._CLAMP.search(body)
-        segs, g, R, B = [], [], [], []
-        for upper, r0, sign, gabs, sr, b0, sb in ca._SEG.findall(body):
-            gi = float(gabs) if sign == "-" else -float(gabs)
-            segs.append((float(upper) if upper else None, gi, float(r0), float(sr), float(b0), float(sb)))
-            g.append(gi); R.append(float(r0)); B.append(float(b0))
-        if not cl or not segs:
-            raise ValueError("%s: block does not parse" % k)
-        lo, hi = float(cl.group(1)), float(cl.group(2))
-        dg = hi - g[-1]
-        g.append(hi); R.append(R[-1] + dg * segs[-1][3]); B.append(B[-1] + dg * segs[-1][5])
-        if abs(g[0] - lo) > 1e-9 or len(g) != int(nk):
-            raise ValueError("%s: %d knots parsed (clamp low %g vs g[0] %g), legend says %s" % (k, len(g), lo, g[0], nk))
-        if abs(g[0] - float(s0)) > LEGEND_TOL or abs(g[-1] - float(s1)) > LEGEND_TOL:
-            raise ValueError("%s: support %g-%g differs from legend %s-%s" % (k, g[0], g[-1], s0, s1))
-        for i, s in enumerate(segs[:-1]):
-            if abs(s[0] - g[i + 1]) > 1e-6:
-                raise ValueError("%s: segment %d upper bound %g differs from knot %g" % (k, i, s[0], g[i + 1]))
+        if ident not in series or any(q is None or len(q) < 4 for q in series[ident]):
+            raise ValueError("%s: no neutral series lines for %s" % (k, ident))
+        if sorted(lifts.get(ident, {})) != sorted(q[0] for q in pl.GREY_LIFTS if q[2]):
+            raise ValueError("%s: grey lift lines missing for %s" % (k, ident))
         if ident not in greys:
             raise ValueError("%s: no grey trim line for %s" % (k, ident))
         gt = greys[ident]
         if np.abs(gt - np.array([float(lr), float(lg), float(lb)])).max() > LEGEND_TOL:
             raise ValueError("%s: grey trims %s differ from legend %s/%s/%s" % (k, gt.tolist(), lr, lg, lb))
-        out[k] = dict(curve=lf.Curve(g, R, B), grey=gt, n_knots=len(g), support=(g[0], g[-1]), id=ident)
+        out[k] = dict(grey=gt, id=ident, series=series[ident], lift=dict(lifts[ident], GL_OFF=0.0))
     _TABLES[key] = out
     return out
 
@@ -304,7 +287,7 @@ def load_cube(path):
 
 # ---------------- route object ----------------
 class Ecn2Route:
-    """Cube, parsed controls, the stock's Locus curve and grey trims, and the Printer Lights master (the ECN-2 route object).
+    """Cube, parsed controls, the stock's neutral series and grey trims, and the Printer Lights Exposure (the ECN-2 route object).
 
     crosstalk=True adds the EXPERIMENTAL Density Crosstalk ADX16 node between the cube and Printer Lights: stages S3..S8,
     nine more fitted controls and Layer Basis (see the module docstring). With crosstalk False nothing below differs from the
@@ -318,7 +301,7 @@ class Ecn2Route:
     CAVEATS, FOOTNOTE, SAME_MASTER, SCOPE, ROLL_TEXT = ECN2_CAVEATS, ECN2_FOOTNOTE, ECN2_SAME_MASTER, ECN2_SCOPE, ECN2_ROLL_TEXT
     chart_note = ECN2_PREVIEW_NOTE
 
-    def __init__(self, stock, sensor, master=0.0, locus=True, crosstalk=False):
+    def __init__(self, stock, sensor, exposure=None, locus=True, crosstalk=False, grey_lift=None):
         if stock not in v3.STOCKS:
             cc.fail("stock %r is not a key of v3_scene_engine.STOCKS" % stock)
         self.stock, self.sensor = stock, sensor
@@ -333,20 +316,25 @@ class Ecn2Route:
         self.stock_id = "LS_VISION3_" + stock.upper()
         if self.stock_id not in self.ctl["stock"]["ids"]:
             cc.fail("Locus Stock %s absent from %s" % (self.stock_id, PL_DCTL.name))
-        self.master = float(master)
-        lo, hi = self.ctl["master"]["min"], self.ctl["master"]["max"]
-        if not lo <= self.master <= hi:
-            cc.fail("--master %g lies outside the Master density range %g..%g" % (self.master, lo, hi))
-        step = self.ctl["master"]["step"]
-        if abs(round(self.master / step) * step - self.master) > 1e-9:
-            cc.fail("--master %g is not a multiple of the slider step %g" % (self.master, step))
+        self.exposure = float(self.ctl["exposure"]["default"] if exposure is None else exposure)   # None: the node's default
+        lo, hi = self.ctl["exposure"]["min"], self.ctl["exposure"]["max"]
+        if not lo <= self.exposure <= hi:
+            cc.fail("--exposure %g lies outside the Exposure range %g..%g stops" % (self.exposure, lo, hi))
+        step = self.ctl["exposure"]["step"]
+        if abs(round(self.exposure / step) * step - self.exposure) > 1e-9:
+            cc.fail("--exposure %g is not a multiple of the slider step %g" % (self.exposure, step))
         self.locus = bool(locus)
+        ids = self.ctl["greylift"]["ids"]
+        self.grey_lift = ids[int(self.ctl["greylift"]["default"])] if grey_lift is None else grey_lift      # None: the node's default
+        if self.grey_lift not in ids:
+            cc.fail("Grey Lift %s absent from %s" % (self.grey_lift, PL_DCTL.name))
         try:
             tab = parse_printer_lights()[stock]
         except ValueError as e:
             cc.fail("Printer Lights ADX16.dctl: %s" % e)
-        self.curve = tab["curve"] if self.locus else None
         self.grey = np.array(tab["grey"], float) if self.locus else np.zeros(3)
+        self.lift = tab["lift"][self.grey_lift] if self.locus else 0.0
+        self.stock_tab = dict(grey=self.grey, series=tab["series"]) if self.locus else None
         self.sensor_value = cube_sensor(self.cube_path)
         self.sensor_path, self.sensor_label = v3.resolve_sensor(sensor_arg(
             "none" if self.sensor_value.startswith("none") else self.sensor_value))
@@ -409,14 +397,14 @@ class Ecn2Route:
 
     # ---- chain ----
     def chain_cv(self, cv, trims, xt=None):
-        """CV (n, 3) through Printer Lights ADX16.dctl at the run's Master and Locus Stock; trims (3,) or (n, 3) are the user's.
+        """CV (n, 3) through Printer Lights ADX16.dctl at the run's Exposure, Grey Lift and Locus Stock; trims (3,) or (n, 3) are the user's.
 
         xt = (C, basis) puts Density Crosstalk ADX16 (Hold Neutral off) in front: C (3, 3) or (n, 3, 3), basis "off" or
         "stock". None leaves the crosstalk at its defaults, a no-op."""
         cv = np.atleast_2d(np.asarray(cv, float))
         if self.crosstalk and xt is not None:
             cv = xt_transform(cv, xt[0], xt[1] == "stock", self.xp)
-        return pl.transform(cv, self.curve, self.master, np.asarray(trims, float) + self.grey)
+        return pl.node(cv, self.stock_tab, trims, 0.0, self.exposure + self.lift)
 
     def xt_arg(self, vals, basis):
         """The xt argument of chain_cv for a values dict and a stage basis; None without crosstalk."""
@@ -430,8 +418,8 @@ class Ecn2Route:
     def lab_of(cv):
         return pl.lab(cv)
 
-    def master_cv(self, T):
-        """Target CV through the master (user trims zero); NaN rows stay NaN."""
+    def target_cv(self, T):
+        """Target CV through the node (user trims zero); NaN rows stay NaN."""
         T = np.atleast_2d(np.asarray(T, float))
         out = np.full(T.shape, np.nan)
         ok = np.isfinite(T).all(1)
@@ -561,12 +549,12 @@ class Ecn2Route:
         lab = np.full((24, 3), np.nan)
         ok = np.isfinite(T).all(1)
         if ok.any():
-            lab[ok] = pl.lab(self.master_cv(T[ok]))
+            lab[ok] = pl.lab(self.target_cv(T[ok]))
         return lab
 
     def target_ref(self, T0):
         self._T0 = np.asarray(T0, float)
-        return self.master_cv(T0)
+        return self.target_cv(T0)
 
     def stage_extras(self, Kfill, v, basis, usable, ref):
         d = (pl.unenc(self.chain_cv(Kfill, self.trims_of(v), self.xt_arg(v, basis))) - pl.unenc(ref))[usable]
@@ -576,20 +564,22 @@ class Ecn2Route:
         return None
 
     def recommended_flags(self, Kfill, rec, rec_stage, usable, flag_rows, flags_by_patch):
-        # Locus fallback: with Locus Stock set and a non-zero Master, the red/blue departure is held constant outside the
-        # curve's support (the DCTL's declared fallback); flag each usable patch whose input or destination green leaves it
-        if self.locus and self.master != 0.0:
+        # Locus fallback: with Locus Stock set and a move by Exposure and Grey Lift, the neutral series goes on straight beyond its end
+        # knots (the DCTL's declared fallback); flag each usable patch with a channel whose input or destination leaves them
+        if self.locus and self.exposure + self.lift != 0.0:
             Xm = Kfill
-            if self.crosstalk:          # the green that enters Printer Lights is the crosstalk node's output
+            if self.crosstalk:          # what enters Printer Lights is the crosstalk node's output
                 Xm = xt_transform(np.asarray(Kfill, float), c_of(rec["values"]), rec_stage["basis"] == "stock", self.xp)
+            ser = self.stock_tab["series"]
+            lo, hi = np.array([k[0, 0] for k in ser]), np.array([k[-1, 0] for k in ser])
             for which, X in (("measurement", Xm), ("target", self._T0)):
-                g = pl.unenc(X)[:, 1]
+                h = np.stack([pl.chords(v, k[:, 1], k[:, 0]) for v, k in zip(pl.unenc(X).T, ser)], -1)
                 for p in np.flatnonzero(usable):
-                    ends = [nm for nm, x in (("input", g[p]), ("destination", g[p] + self.master)) if not self.curve.supported(x)]
+                    ends = [nm for nm, x in (("input", h[p]), ("destination", h[p] + self.exposure + self.lift)) if np.any((x < lo) | (x > hi))]
                     if ends:
                         flag_rows.append(dict(flag="LOCUS_FALLBACK", where="patch %d (%s)" % (p + 1, cc.NAMES[p]),
-                                              detail="%s green %s outside the Locus curve support %.4f-%.4f D; the departure is held constant"
-                                              % (which, " and ".join(ends), self.curve.g[0], self.curve.g[-1])))
+                                              detail="%s %s outside the neutral series, %g to %g stops from mid-grey; the series goes on straight"
+                                              % (which, " and ".join(ends), lo.max(), hi.min())))
                         if "LOCUS_FALLBACK" not in flags_by_patch[p]:
                             flags_by_patch[p].append("LOCUS_FALLBACK")
         # Neutral 5 diagnostics: decoded a*, b* of the measured N5 before and after the recommended trims, and the R/B
@@ -602,7 +592,9 @@ class Ecn2Route:
         def resid(tb):
             a = av.adx16_to_aces(self.chain_cv(x, np.array([tb[0], 0.0, tb[1]]), xt))[0]
             return [a[0] - a[1], a[2] - a[1]]
-        sol = least_squares(resid, np.zeros(2), xtol=1e-14, ftol=1e-14)
+        # start at the densities that give the three channels equal code values: from 0, a large error can end on a false root
+        c0 = self.chain_cv(x, np.zeros(3), xt)[0]
+        sol = least_squares(resid, [(c0[1] - c0[0]) / pl.SCALE[0], (c0[1] - c0[2]) / pl.SCALE[2]], xtol=1e-14, ftol=1e-14, gtol=1e-14)
         nt = np.array([sol.x[0], 0.0, sol.x[1]])
         lo, hi = self.ctl["trimR"]["min"], self.ctl["trimR"]["max"]
         ent = dict(trimR=self.round_value("trimR", nt[0]), trimG=0.0, trimB=self.round_value("trimB", nt[2]))
@@ -618,8 +610,9 @@ class Ecn2Route:
         Xin = X
         with tempfile.TemporaryDirectory() as tmp:
             dc = cc.CompiledDctl(PL_DCTL, cc.parse_controls(PL_DCTL), tmp)
-            vv = dict(trimR=vals["trimR"], trimG=vals["trimG"], trimB=vals["trimB"], master=self.master,
-                      stock=self.menu_index("stock", self.stock_id) if self.locus else 0)
+            vv = dict(trimR=vals["trimR"], trimG=vals["trimG"], trimB=vals["trimB"], exposure=self.exposure,
+                      stock=self.menu_index("stock", self.stock_id) if self.locus else 0, shadows=0.0,
+                      greylift=self.menu_index("greylift", self.grey_lift))
             if self.crosstalk:
                 xc = cc.CompiledDctl(XT_DCTL, self.xt, tmp)
                 X = xc.run(self.xt_values(vals, basis), X)
@@ -667,8 +660,9 @@ class Ecn2Route:
         return self.render(px, self.trims_of(vals), self.xt_arg(vals, basis))
 
     def settings(self, rec_stage, rec_vals):
-        vals = dict(trimR=rec_vals["trimR"], trimG=rec_vals["trimG"], trimB=rec_vals["trimB"], master=self.master,
-                    stock=self.menu_index("stock", self.stock_id) if self.locus else 0)
+        vals = dict(trimR=rec_vals["trimR"], trimG=rec_vals["trimG"], trimB=rec_vals["trimB"], exposure=self.exposure,
+                    stock=self.menu_index("stock", self.stock_id) if self.locus else 0, shadows=0.0,
+                      greylift=self.menu_index("greylift", self.grey_lift))
         out = dict(printer_lights={self.ctl[n]["label"]: cc.fval(self, n, vals[n]) for n in self.pl_names})
         if self.crosstalk:
             xv = self.xt_values(rec_vals, rec_stage["basis"])
@@ -678,12 +672,12 @@ class Ecn2Route:
     def patch_columns(self, Kfill, K, T0, rec_vals, basis, Tm0):
         Kc = self.chain_cv(Kfill, self.trims_of(rec_vals), self.xt_arg(rec_vals, basis))
         meas, tgt, tm, cor = pl.unenc(K), pl.unenc(T0), pl.unenc(Tm0), pl.unenc(Kc)
-        return dict(measured_APD=meas, target_APD=tgt, target_master_APD=tm, corrected_APD=cor, residual_D=cor - tm)
+        return dict(measured_APD=meas, target_APD=tgt, target_node_APD=tm, corrected_APD=cor, residual_D=cor - tm)
 
     def inputs_record(self, a, roll, chart, jobs, corners):
         d = dict(roll_dir=str(roll), chart_file=str(chart), route="ecn2", stock=a.stock, stock_name=self.display_name,
                  sensor=a.sensor, corners=corners, window=a.window, exclude=a.exclude, light=a.light,
-                 master=self.master, locus=self.locus, jobs=jobs, batch_jacobian=cc.BATCH_JAC)
+                 exposure=self.exposure, grey_lift=self.menu_label("greylift", self.grey_lift), locus=self.locus, jobs=jobs, batch_jacobian=cc.BATCH_JAC)
         if self.crosstalk:
             d.update(crosstalk=True, crosstalk_node=XT_NODE, crosstalk_chain=XT_CHAIN,
                      crosstalk_stock=self.menu_label_xt(), hold_neutral=False,
@@ -714,7 +708,7 @@ class Ecn2Route:
         i = R["inputs"]
         return [("Route", self.route_label), ("Roll", i["roll_dir"]), ("Chart frame", i["chart_file"]), ("Stock", self.display_name),
                 ("Sensor", i["sensor"]), ("Light set", "%s, central %s" % (R["light"]["label"], R["light"]["central"])),
-                ("Printer Lights master", "Master %s, Locus Stock %s" % (cc.f2(i["master"], 3), self.locus_label())),
+                ("Printer Lights settings held", "Exposure %s, Grey Lift %s, Locus Stock %s" % (cc.f2(i["exposure"], 2), i["grey_lift"], self.locus_label())),
                 ] + ([(XT_NODE, "Stock %s, Hold Neutral Off, Layer Basis per stage; chain %s" % (i["crosstalk_stock"], XT_CHAIN))]
                      if i.get("crosstalk") else []) + [
                 ("N5 exposure relative to the model's mid-grey (stops)", cc.f2(R["extra"]["n5_exposure_stops"], 2)),
@@ -753,7 +747,7 @@ class Ecn2Route:
                 ("Neutral 5 a*, b* after the recommended trims", "%s, %s" % (cc.f2(x["n5_lab_ab_recommended"][0]), cc.f2(x["n5_lab_ab_recommended"][1]))),
                 ("Neutral 5 a*, b* at these trims as entered", "%s, %s%s" % (cc.f2(x["n5_lab_ab_neutral_trims"][0]), cc.f2(x["n5_lab_ab_neutral_trims"][1]),
                                                                    "" if x["n5_neutral_solve_converged"] else " (solve did not converge)")),
-                ("Conditions", "this frame's exposure, Master %s, Locus Stock %s" % (cc.f2(R["inputs"]["master"], 3), self.locus_label()))]))
+                ("Conditions", "this frame's camera exposure, Exposure %s, Grey Lift %s, Locus Stock %s" % (cc.f2(R["inputs"]["exposure"], 2), R["inputs"]["grey_lift"], self.locus_label()))]))
             out.append("<p>%s</p>" % cc.html.escape(ECN2_N5_NOTE))
         return out
 
@@ -781,10 +775,10 @@ class Ecn2Route:
         pr = []
         f3 = lambda v: " ".join(cc.f2(x, 3) for x in v)
         for p in R["patches"]:
-            pr.append([p["number"], p["name"], f3(p["measured_APD"]), f3(p["target_APD"]), f3(p["target_master_APD"]), f3(p["corrected_APD"]),
+            pr.append([p["number"], p["name"], f3(p["measured_APD"]), f3(p["target_APD"]), f3(p["target_node_APD"]), f3(p["corrected_APD"]),
                        f3(p["residual_D"]), cc.f2(p["de_s0"]), cc.f2(p["de_rec"]), cc.f2(p["de_loo"]), " ".join(p["flags"])])
-        return (["#", "Patch", "Measured APD (R G B)", "Target APD (R G B)", "Target through master APD (R G B)",
-                 "Corrected APD (%s, R G B)" % rec["name"], "Residual D (corrected - target through master)",
+        return (["#", "Patch", "Measured APD (R G B)", "Target APD (R G B)", "Target through the node APD (R G B)",
+                 "Corrected APD (%s, R G B)" % rec["name"], "Residual D (corrected - target through the node)",
                  "dE before (S0)", "dE after (%s)" % rec["name"], "dE " + cc.HELD_OUT, "Flags"], pr)
 
     def print_settings(self, R):

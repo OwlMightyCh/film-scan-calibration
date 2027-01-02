@@ -11,7 +11,7 @@ command line, homography and patch extraction, flags, light sets, the fitting ma
 scenarios, process pool), the recommendation rule, the compiled-DCTL harness and the report builder.
 
 ROUTE INTERFACE (one object per run, rebuilt in every pool worker by make_route(spec)):
-  C-41  route_c41.Setup(stock, sensor, paper, locus, gamma, gain) ECN-2  route_ecn2.Ecn2Route(stock, sensor, master, locus, crosstalk)
+  C-41  route_c41.Setup(stock, sensor, paper, locus, gamma, gain) ECN-2  route_ecn2.Ecn2Route(stock, sensor, exposure, locus, crosstalk, grey_lift)
   attributes: route, stages, params, defaults, ctl, has_basis, extra_keys, CAVEATS, FOOTNOTE, SAME_MASTER, SCOPE,
               ROLL_TEXT, chart_note; bound / round_value / basis_label / bracket_limit (largest light-scenario spread of a
               control in slider units).
@@ -38,7 +38,7 @@ Every control, range, step, label and layer basis is parsed from the two DCTL fi
 
 ECN-2 CHAIN (per pixel): kin = clip(D / 3.30, 0, 1) -> builds/<sensor>/ecn2/Vision3 to ADX16.cube -> ADX16 code value
   -> [EXPERIMENTAL, --crosstalk: Density Crosstalk ADX16.dctl, a 3x3 matrix in APD about the stock's mid-grey pivot]
-  -> Printer Lights ADX16.dctl (Trim R/G/B fitted, Master and Locus Stock held) -> Academy ADX16 decode -> CIELAB (D65).
+  -> Printer Lights ADX16.dctl (Trim R/G/B fitted, Exposure, Grey Lift and Locus Stock held) -> Academy ADX16 decode -> CIELAB (D65).
   No clamp stands in this chain; the density residual is in Academy Printing Density (D).
 
 TARGET (the engine's model; nothing measured). For each light case a model of the stock renders the 24 patches from the
@@ -82,7 +82,7 @@ Usage:
   python3 engine/colorchecker/colorchecker_calibration.py --roll-dir DIR --chart 0015 --stock gold200 --sensor Sony_ILCE-7RM3 \\
       --paper PortraEndura --corners X,Y X,Y X,Y X,Y [--light daylight|D:5500|A|P:3200] [--gamma 1] [--gain 0] [--no-locus]
   python3 engine/colorchecker/colorchecker_calibration.py --roll-dir DIR --chart 0007 --stock 250D --sensor Sony_ILCE-7RM3 \\
-      --corners X,Y X,Y X,Y X,Y [--light daylight|D:5500|A|P:3200] [--master 0] [--no-locus] [--crosstalk]
+      --corners X,Y X,Y X,Y X,Y [--light daylight|D:5500|A|P:3200] [--exposure 0] [--grey-lift aces2|aces1|off] [--no-locus] [--crosstalk]
   corners: full-resolution EXR pixel coordinates of the centres of patch 1, 6, 19 and 24, in that order.
 """
 import argparse, base64, concurrent.futures, datetime, time, hashlib, html, io, json, math, multiprocessing, os, re, shutil, subprocess, sys, tempfile, warnings
@@ -206,7 +206,7 @@ def route_of(stock):
 def make_route(spec):
     """Route object from a picklable spec tuple whose first item is the stock key.
 
-    C-41 spec: (stock, sensor, paper, locus, gamma, gain[, target gamma]). ECN-2 spec: (stock, sensor, master, locus, crosstalk)."""
+    C-41 spec: (stock, sensor, paper, locus, gamma, gain[, target gamma]). ECN-2 spec: (stock, sensor, exposure, locus, crosstalk, grey_lift)."""
     if route_of(spec[0]) == "c41":
         import route_c41
         return route_c41.Setup(*spec)
@@ -1120,7 +1120,8 @@ def analysis_main(argv):
     ap.add_argument("--light", default="daylight", help="daylight, D:<CCT>, A or P:<CCT> (Planckian)")
     ap.add_argument("--gamma", type=float, default=None, help="C-41 stocks only (default: the paper's, 1.00 on every shipped paper)")
     ap.add_argument("--gain", type=float, default=0.0, help="C-41 stocks only")
-    ap.add_argument("--master", type=float, default=None, help="Printer Lights Master density (ECN-2 stocks only, default 0)")
+    ap.add_argument("--exposure", type=float, default=None, help="Printer Lights Exposure in stops (ECN-2 stocks only, default: the node's own)")
+    ap.add_argument("--grey-lift", choices=("aces2", "aces1", "off"), default=None, help="Printer Lights Grey Lift (ECN-2 stocks only, default: the node's own)")
     ap.add_argument("--no-locus", action="store_true", help="Locus Stock Off (default: the roll's stock)")
     ap.add_argument("--crosstalk", action="store_true", help="ECN-2 only: add the EXPERIMENTAL Density Crosstalk ADX16 stages")
     ap.add_argument("--out", default=None)
@@ -1140,8 +1141,10 @@ def analysis_main(argv):
     if route == "c41":
         if a.paper is None:
             fail("--paper is required for a C-41 stock")
-        if a.master is not None:
-            fail("--master applies to ECN-2 stocks only")
+        if a.exposure is not None:
+            fail("--exposure applies to ECN-2 stocks only")
+        if a.grey_lift is not None:
+            fail("--grey-lift applies to ECN-2 stocks only")
         if a.crosstalk:
             fail("--crosstalk applies to ECN-2 stocks only; C-41 stock %s has its own Density Crosstalk node" % a.stock)
         import route_c41
@@ -1153,7 +1156,7 @@ def analysis_main(argv):
             fail("--paper applies to C-41 stocks only; ECN-2 stock %s has no print paper" % a.stock)
         if a.gamma not in (None, 1.0) or a.gain != 0.0:
             fail("--gamma and --gain apply to C-41 stocks only")
-        spec = (a.stock, a.sensor, 0.0 if a.master is None else a.master, not a.no_locus, a.crosstalk)
+        spec = (a.stock, a.sensor, a.exposure, not a.no_locus, a.crosstalk, None if a.grey_lift is None else "GL_" + a.grey_lift.upper())
     if a.jobs is None:
         jobs, perf = default_jobs()
         say("jobs: %d (performance cores %s, reserving %d; efficiency cores left free)" % (jobs, perf if perf else "unknown", RESERVED_CORES))

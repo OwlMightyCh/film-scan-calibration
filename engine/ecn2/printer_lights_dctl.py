@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Write and verify dctl/output/Printer Lights ADX16.dctl, with its Locus Stock Master (ECN-2, Vision3).
+"""Write and verify dctl/output/Printer Lights ADX16.dctl, with its Locus Stock controls (ECN-2, Vision3).
 
 The ADX16 cube emits the negative's untrimmed image-dye Academy Printing Density
-(APD) as ST 2065-3 code values. An equal Master offset moves all three channels
-by the same APD. Vision3's APD green is steeper than its red and blue, so an
-equal print-down of an overexposed frame leaves it green-cyan and an equal
-print-up leaves it magenta. Locus Stock moves each pixel along the stock's
-neutral series instead.
+(APD) as ST 2065-3 code values. Vision3's APD green is steeper than its red and
+blue, so one density on all three channels, as a printer light gives, returns an
+overexposed frame green-cyan and an underexposed one magenta. Locus Stock moves
+each channel along the stock's own neutral series instead.
 
 GREY PLACEMENT. The Academy decode anchors a reference negative's grey at
 0.70 D; a Vision3 grey sits elsewhere, so the decoded grey of a correctly
@@ -21,59 +20,73 @@ TARGET = APPROXIMATE, MODEL-BASED EXPOSURE COMPENSATION: an optional grading
 control with fixed tables, never fitted to scene statistics. The bracket check
 uses the scene engine's forward model, which shares the characteristic curves
 with the tables and has no interimage (DIR_MATRIX identity), so it tests the
-neutral-locus approximation against that model and nothing more. No measured
-Vision3 exposure bracket exists. Printing up an underexposed frame keeps larger
-colour errors: no neutral control inverts each layer's exposure response.
+neutral-series approximation against that model and nothing more. No measured
+Vision3 exposure bracket exists. Exposure up on an underexposed frame keeps
+larger colour errors: no neutral control inverts each layer's exposure response.
 
-TABLE. Per stock, monochrome: the scene engine's neutral series (logH over the
-engine's neutral axis, N_DENSE points) scanned through the monochrome
-'Vision3 to ADX16.cube' (tetrahedral), in untrimmed APD. Rows outside the cube
-domain are dropped; the knots used as a function of green APD g are the strictly
-increasing branch (running maximum), dropped knots counted, never re-sorted. The
-exact cube output of the mid-grey (L = 1) is a protected knot. The branch is the
-SUPPORT [g_min, g_max].
+TABLE. Per stock and channel, monochrome: the scene engine's neutral series (logH
+over the engine's neutral axis, N_DENSE points) scanned through the monochrome
+'Vision3 to ADX16.cube' (tetrahedral), in untrimmed APD, against h, stops from
+mid-grey (L = 1). S_c(h) is straight between knots chosen to keep the series
+within SERIES_TOL D, and goes on straight beyond its end knots.
 
-RULE (Locus Stock set), with q_c(x) = s_c(h) - h, h = clamp(x, g_min, g_max):
-    g_new = g + Master
-    d_c   = q_c(g_new) - q_c(g)        c in {R, B}; d_G = 0
-    CV_c += (trim_c + Master + d_c + b_c) * k_c * 8000/65535
-Locus Stock Off is the plain printer-lights transform (REFERENCE_DCTL below),
-with the identity fast path at Master 0 and trims 0. No clamp anywhere.
+RULE (Locus Stock set):   CV_c += (t_c + b_c) * k_c * 8000/65535
+with t_c the move along the series, below. Locus Stock Off adds constant densities:
+the trims and EXPOSURE_OFF D per stop of Exposure, with the identity fast path at
+neutral settings. No clamp anywhere.
 
-SIMPLIFICATION (adaptive). Top-down split of the full branch at its worst knot
-until every original knot lies within tol of the chord between its kept
-neighbours (R and B), endpoints and mid-grey kept; tol starts at SIMPLIFY_START D
-and halves until the simplified transform stays within ADDED_DE_MAX dE2000 of
-the full-branch transform over the validation set (random coloured inputs,
-control limits, exposure brackets), decoded by the Academy ADX16 decode,
-supported points only.
+TRIMS (Locus Stock set). A roll's offset is taken as an exposure error of each layer. A
+trim is the shift in stops worth that density at mid-grey, on the stock's neutral series
+S_c(h), h in stops from mid-grey, m_c its density per stop about mid-grey:
+    v = APD_c;   h = S_c^-1(v);   h' = h + trim_c / m_c;   t_c = S_c(h') - v
+A light imbalance leaves the unexposed film alone, so the trim shrinks towards it; a constant
+density would tint the black more. The series goes on straight under its last knot, so 30 to
+61 % of a trim is left at the film base, and a balanced grey can leave a slight cast there.
+A true density error, such as fog or a wrong roll anchor, is no exposure error and is not
+corrected in full. With Locus Stock Off a trim is a constant density.
+
+EXPOSURE (Locus Stock set). In stops, on the same series and in the same step as the trims:
+    h' = h + Exposure + trim_c / m_c
+It corrects the camera exposure of a frame: the unexposed film moves little (the series
+goes on straight under its last knot).
+With Locus Stock Off, Exposure adds EXPOSURE_OFF D per stop to each channel.
+
+GREY LIFT (Locus Stock set), a menu. The ACES SDR output transforms show AP0 0.18 near 10 % of
+display white. The menu adds to Exposure the stops that show a correctly exposed 18 % grey at
+18 %: DISPLAY_GAIN[i] is the scene gain the transform needs, and each stock's lift is the
+Exposure that gives its mid-grey this gain in decoded Y (grey_lift). Off adds nothing, and that
+grey decodes at AP0 0.18. "Neutral settings" below: Exposure, trims and Shadows at 0, lift Off.
+
+SHADOWS (Locus Stock set, slider above 0). The output transform of ACES squeezes the deep
+shadows. The control eases them up first, after the trim, for h' < SHADOW_START:
+    x = SHADOW_START - h';   h'' = SHADOW_START - (1 - exp(-a x)) / a;   t_c = S_c(h'') - v
+with a = SHADOW_RATE * slider. A display choice, judged by eye.
+A channel that neither moves returns bit for bit. node() is the double reference of the whole file, and the
+ColorChecker calibration uses it.
 
 ACCEPTANCE (the run FAILS on any of these), on the emitted DCTL compiled as C:
-  5a  emitted vs simplified double reference: max APD error <= NUM_TOL D
-      (supported); emitted vs full branch: max added dE2000 <= ADDED_DE_MAX
-      (supported); outputs finite;
-  5b  menu build bit-identical to the --slider build; Off bit-identical to
-      REFERENCE_DCTL; Off at defaults bit-identical to the input; each stock
-      at defaults bit-identical to REFERENCE_DCTL with trims = b_c, and its
-      mid-grey decoded within GREY_TOL of AP0 0.18 on each channel;
-      continuity at every knot and support end, as the input and the destination
-      cross it, by shrinking separation; +Master then -Master (trims zero)
-      returns the input within NUM_TOL D (supported), user trims -b_c;
+  5a  emitted vs double reference (node) over random coloured inputs, exposure
+      brackets and every control: max APD error <= NUM_TOL D; outputs finite; emitted vs
+      the same rule on the dense series: max added dE2000 <= ADDED_DE_MAX on the brackets,
+      the tone and its destination between the end knots (beyond them: reported);
+  5b  menu build bit-identical to the --slider build; Off without Exposure bit-identical
+      to REFERENCE_DCTL; Off at neutral settings bit-identical to the input; each stock
+      at neutral settings bit-identical to REFERENCE_DCTL with trims = b_c, and its
+      mid-grey decoded within GREY_TOL of AP0 0.18 on each channel; no jump at a knot;
+      +Exposure then -Exposure returns the input within NUM_TOL D between the end knots,
+      the grey trims taken off;
   5e  cross-sensor: for every camera build builds/<model>/ (a folder whose tables
-      stamp a named sensor), the exact maximum over
-      the common support and |Master| <= MASTER_RANGE of the correction error
-      E_c(g, M) = e_c(g + M) - e_c(g), e_c = universal q_c - apparatus q_c,
-      is <= SENSOR_E_TOL D.
+      stamp a named sensor), the move t_c on the shared series against the move on the
+      series of that camera's own cube, every channel, over SENSOR_MOVES, with the tone and
+      its destination between the end knots of both: <= SENSOR_TOL D;
+  5f  Shadows bit-identical to Shadows 0 on a channel from 1 stop under mid-grey up; no
+      channel falls as its input rises; the knots in the comment lines equal the tables.
 REPORTED (not enforced): grey placement per stock (b_c, the decoded grey at
-Off defaults); per apparatus, its own grey trims against the universal b_c and
-its mid-grey decoded under b_c; 5c coverage and 5d the goal (mean <= 1, max <= 2
-dE2000) on exposure brackets n = +-1, +-2, +-3, monochrome: printer lights,
-ACES gain, a straight line, the emitted curve, the exact dense locus; the
-cross-sensor tails and rendered correction; the table source comparisons
-(own-dye APD of the sheet series, Annex C).
-
-CROSS-SENSOR. One table per stock serves every scanner build; 5e checks it
-against each per-camera cube.
+Off and neutral settings); per apparatus, its own grey trims against the universal b_c and
+its mid-grey decoded under b_c; the cross-sensor tails beyond the end knots and the
+rendered difference on the brackets; 5c coverage and 5d the goal (mean <= 1, max <= 2
+dE2000) on exposure brackets n = +-1, +-2, +-3, monochrome: equal printer lights, ACES
+gain, Exposure; the table source comparisons (own-dye APD of the sheet series, Annex C).
 
 Usage:
     python3 engine/ecn2/printer_lights_dctl.py [--slider]
@@ -92,7 +105,7 @@ from engine.common.spectral import dctl_dye_header, interp_lin  # noqa: E402
 from engine.ecn2 import v3_scene_engine as v3              # noqa: E402
 from engine.ecn2 import adx_validate as av                 # noqa: E402
 from engine.ecn2 import annexc_check as ax                 # noqa: E402
-from engine.c41.locus_follow_dctl import Curve, emit_stock, run_c, as_arr   # noqa: E402
+from engine.c41.locus_follow_dctl import run_c, as_arr   # noqa: E402
 
 DATA = ROOT / "data"
 OUT = ROOT / "dctl" / "output" / "Printer Lights ADX16.dctl"
@@ -103,18 +116,26 @@ SZ = 65
 K = np.array(av.K_ST2065_3, float)          # ST 2065-3: (1.00, 0.92, 0.95)
 CV0 = 1520.0 / 65535.0
 SCALE = K * 8000.0 / 65535.0                # CV = APD * SCALE + CV0
-MASTER_RANGE = 0.6                          # slider +/-, D
 TRIM_RANGE = 0.5
-SIMPLIFY_START = 5e-4                       # D
-SIMPLIFY_FLOOR = 1e-6
-ADDED_DE_MAX = 0.1                          # dE2000 through the Academy decode
+ADDED_DE_MAX = 0.3                          # dE2000 through the Academy decode, between the end knots
 NUM_TOL = 1e-5                              # D
-SENSOR_E_TOL = 0.0025                       # D, cross-sensor correction gate
+SENSOR_TOL = 0.0025                         # D, cross-sensor gate on the move
 GREY_TOL = 1e-4                             # AP0, stock defaults place mid-grey at 0.18
 GOAL = (1.0, 2.0)
+SHADOW_START = -1.0                         # stops from mid-grey
+SERIES_LOW, SERIES_HIGH = -4.5, 6.0         # stops, ends of the series
+SHADOW_RATE = 0.35                          # per stop at Shadows 1, a choice
+EXPOSURE_RANGE = 3.0                        # slider +/-, stops
+# Grey lift menu: (identifier, label, scene gain in stops that shows 18 % grey at 18 % of display white
+# through ACES 2.0 SDR 100 nits P3-D65 and ACES 1.0 SDR Video, solved on a neutral); the default first
+GREY_LIFTS = [("GL_ACES2", "ACES 2", 0.7768), ("GL_ACES1", "ACES 1", 0.5564), ("GL_OFF", "Off", 0.0)]
+EXPOSURE_OFF = 0.17                         # D per stop, Locus Stock Off; about the stocks' slope at mid-grey
+SERIES_TOL = 5e-4                           # D
 LOG2 = np.log10(2.0)
 N_DENSE = 4001
-N_RANDOM, N_LIMIT = 15000, 200
+N_RANDOM = 15000
+# (Exposure, trim, Shadows) of the cross-sensor gate
+SENSOR_MOVES = [(x / 2, 0.0, 0.0) for x in range(-6, 9) if x] + [(0.0, 0.1, 0.0), (0.0, -0.1, 0.0), (0.0, 0.0, 1.0), (0.0, 0.0, 2.0), (1.0, 0.1, 1.0)]
 NS = (-3, -2, -1, 1, 2, 3)
 ANNEX_KEYS = {"250D": "Eastman Kodak 5207", "500T": "Eastman Kodak 5219"}
 
@@ -178,96 +199,134 @@ def at_logH(tab, hq):
     return np.stack([np.interp(hq, tab["hv"], tab["apdv"][:, c]) for c in range(3)], -1)
 
 
-def grey_move(e, lut, tab, n):
-    """Master returning the grey bracketed by n stops to mid green."""
-    cv = cube_lookup(lut, e.L_to_scan_norm(np.full((1, 3), 2.0 ** n)))[0]
-    return float(tab["apd_mid"][1] - unenc(cv)[1]), cv
-
-
-# ---------------- transform (double reference) ----------------
-def transform(cv, curve, master, trims):
-    """Per-row controls; curve None = Locus Stock Off."""
-    cv = np.atleast_2d(np.asarray(cv, float)); n = len(cv)
-    m = np.broadcast_to(np.asarray(master, float), (n,))
-    tr = np.broadcast_to(np.asarray(trims, float), (n, 3))
-    d = np.zeros((n, 3))
-    if curve is not None:
-        g = unenc(cv)[:, 1]; gn = g + m
-        d = (curve.s_ext(gn) - gn[:, None]) - (curve.s_ext(g) - g[:, None])
-        d[:, 1] = 0.0
-    out = cv + (tr + m[:, None] + d) * SCALE
-    fast = (m == 0.0) & np.all(tr == 0.0, 1)
-    out[fast] = cv[fast]
+# ---------------- the moves along the neutral series ----------------
+def stop_series(e, tab, tol=SERIES_TOL):
+    """Per channel the knots (stops, APD) of the neutral series, straight between knots to tol D, with knots at -1/2 and +1/2 stop (the trims' slope) and at SHADOW_START."""
+    top = min(SERIES_HIGH, (tab["hv"][-1] - e.logH_mid) / LOG2)
+    if e.logH_mid + SERIES_LOW * LOG2 < tab["hv"][0] or top < 4:
+        raise SystemExit("%s: neutral series is too short" % e.p["display_name"])
+    fixed = [SERIES_LOW, SHADOW_START, -0.5, 0.5]
+    h = np.union1d(np.linspace(SERIES_LOW, top, 4001), fixed)
+    d = at_logH(tab, e.logH_mid + h * LOG2); out = []
+    for c in range(3):
+        y = d[:, c]
+        if not np.all(np.diff(y) > 0):
+            raise SystemExit("%s: stop series is not increasing" % e.p["display_name"])
+        ends = [int(np.argmin(np.abs(h - f))) for f in fixed] + [len(h) - 1]; keep = set(ends); stack = list(zip(ends[:-1], ends[1:]))
+        while stack:
+            a, b = stack.pop()
+            if b - a < 2:
+                continue
+            err = np.abs(y[a] + (h[a:b + 1] - h[a]) / (h[b] - h[a]) * (y[b] - y[a]) - y[a:b + 1]); k = int(np.argmax(err))
+            if err[k] > tol:
+                keep.add(a + k); stack += [(a, a + k), (a + k, b)]
+        i = np.array(sorted(keep)); out.append(np.round(np.stack([h[i], y[i]], 1), 7))
     return out
 
 
-def support_masks(curve, cv, master):
-    g = unenc(cv)[:, 1]
-    return curve.supported(g), curve.supported(g + master)
+def chords(x, kx, ky):
+    """Piecewise linear, the end pieces carried on straight."""
+    i = np.clip(np.searchsorted(kx, x, side="left") - 1, 0, len(kx) - 2)
+    return ky[i] + (x - kx[i]) * (ky[i + 1] - ky[i]) / (kx[i + 1] - kx[i])
 
 
-# ---------------- simplification ----------------
-def simplify(tab, tol):
-    """Top-down split at the worst knot until every original knot between kept neighbours
-    lies within tol of their chord (R and B); endpoints and mid kept."""
-    g, R, B = tab["g"], tab["R"], tab["B"]
-    n = len(g); keep = {0, n - 1, tab["mid"]}
-    stack = [(0, tab["mid"]), (tab["mid"], n - 1)]
-    while stack:
-        a, b = stack.pop()
-        if b - a < 2:
-            continue
-        t = (g[a:b + 1] - g[a]) / (g[b] - g[a])
-        err = np.maximum(np.abs(R[a] + t * (R[b] - R[a]) - R[a:b + 1]), np.abs(B[a] + t * (B[b] - B[a]) - B[a:b + 1]))
-        j = int(np.argmax(err))
-        if err[j] > tol:
-            keep.add(a + j); stack += [(a, a + j), (a + j, b)]
-    idx = np.array(sorted(keep))
-    simp = Curve(g[idx], R[idx], B[idx])
-    s = simp.s_ext(g)
-    return idx, simp, float(max(np.abs(s[:, 0] - R).max(), np.abs(s[:, 2] - B).max()))
+def grey_slope(k):
+    """Density per stop of one channel's series about mid-grey."""
+    return float(np.diff(chords(np.array([-0.5, 0.5]), k[:, 0], k[:, 1]))[0])
+
+
+def move(v, k, exposure=0.0, trim=0.0, shadows=0.0):
+    """The move t (D) of one channel at untrimmed APD v on the series k; exactly 0 where the stops stay."""
+    h = chords(v, k[:, 1], k[:, 0]); u = h + exposure + trim / grey_slope(k); a = SHADOW_RATE * shadows
+    if a > 0:
+        x = np.maximum(SHADOW_START - u, 0); u = np.where(x > 0, SHADOW_START - (1 - np.exp(-a * x)) / a, u)
+    return np.where(u != h, chords(u, k[:, 0], k[:, 1]) - v, 0.0)
+
+
+def node(cv, stock, trims, shadows=0.0, exposure=0.0):
+    """The emitted node in double. stock: None (Locus Stock Off) or a dict with `grey` and
+    `series`; trims are the user's, (3,) or (n, 3); exposure is one number or (n,)."""
+    cv = np.atleast_2d(np.asarray(cv, float)); tr = np.broadcast_to(np.asarray(trims, float), cv.shape)
+    ex = np.broadcast_to(np.asarray(exposure, float), (len(cv),))
+    if stock is None:
+        d = tr + ex[:, None] * EXPOSURE_OFF
+        return np.where(np.any(d != 0, 1)[:, None], cv + d * SCALE, cv)
+    v = unenc(cv)
+    t = np.stack([move(v[:, c], stock["series"][c], ex, tr[:, c], shadows) for c in range(3)], -1)
+    return cv + (np.asarray(stock["grey"], float) + t) * SCALE
+
+
+def grey_lift(stock, cv_mid, gain):
+    """Exposure that gives the stock's mid-grey `gain` stops more decoded Y than AP0 0.18; float32."""
+    if gain == 0:
+        return 0.0
+    goal = np.log2(grey_Y(node(cv_mid, stock, np.zeros(3)))) + gain
+    return float(f32(brentq(lambda x: np.log2(grey_Y(node(cv_mid, stock, np.zeros(3), 0.0, x))) - goal, 0, 3)))
+
+
+def emit_chords(var, x, kx, ky, ind):
+    lines = []
+    for n in range(len(kx) - 1):
+        cond = "if (%s <= %.7ff) " % (x, kx[n + 1]) if n < len(kx) - 2 else ""
+        off = ("(%s - %.7ff)" % (x, kx[n])) if kx[n] >= 0 else ("(%s + %.7ff)" % (x, -kx[n]))
+        lines.append("%s%s%s%s = %.7ff + %s * %.9ef;" % (ind, "else " if n else "", cond, var, ky[n], off,
+                                                         (ky[n + 1] - ky[n]) / (kx[n + 1] - kx[n])))
+    return "\n".join(lines)
+
+
+def emit_series(key, series, first):
+    o = ["        %sif (stock == %s)" % ("" if first else "else ", key), "        {"]; ind = " " * 12
+    for c, k in zip("rgb", series):
+        v = "v" + c
+        o += [emit_chords("st", v, k[:, 1], k[:, 0], ind), ind + "su = st + sx + trim%s / %.9gf;" % (c.upper(), np.float32(grey_slope(k))),
+              ind + "if (sa > 0.0f && su < %.7ff) su = %.7ff - (1.0f - _powf(2.718281828f, -sa * (%.7ff - su))) / sa;" % ((SHADOW_START,) * 3),
+              ind + "if (su != st)", ind + "{", emit_chords(v, "su", k[:, 0], k[:, 1], ind + "    "), ind + "}"]
+    return "\n".join(o + ["        }"])
+
+
+SERIES_LINE = re.compile(r"^// series (LS_VISION3_\w+) ([RGB]) (.+)$", re.M)
+def series_comments(rows):
+    """The knots again as comment lines, for the tools that emulate the node."""
+    return "\n".join("// series %s %s %s" % (menu_id(r["label"]), c, " ".join("%.7f:%.7f" % tuple(q) for q in k))
+                     for r in rows for c, k in zip("RGB", r["series"]))
+
+
+def read_series(text):
+    """{menu identifier: [R, G, B knots]} from the emitted file's comment lines."""
+    out = {}
+    for ident, c, body in SERIES_LINE.findall(text):
+        out.setdefault(ident, [None] * 3)["RGB".index(c)] = np.array([q.split(":") for q in body.split()], float)
+    return out
 
 
 # ---------------- validation set ----------------
-def trims_rule(rng, tb, n):
-    return tb[None, :] + rng.uniform(-0.05, 0.05, (n, 3)) * (rng.random((n, 3)) < 0.3)
-
-
 def bracket_sets(e):
     return [("CC24", e.cc_L)] + [(k, v[0]) for k, v in e.broad_sets.items()]
 
 
-def validation_set(e, lut, tab, full, tb, rng):
-    """Parts (name, cv, master, trims), inputs kept only with CV in [0, 1]."""
-    def coloured(n):
-        g = rng.uniform(full.g[0] - 0.1, full.g[-1] + 0.1, n)
-        apd = full.s_ext(g) + np.stack([rng.uniform(-0.15, 0.15, n), np.zeros(n), rng.uniform(-0.15, 0.15, n)], -1)
-        return enc(apd)
-    parts = [("random", coloured(N_RANDOM), rng.uniform(-MASTER_RANGE, MASTER_RANGE, N_RANDOM), trims_rule(rng, tb, N_RANDOM))]
-    lim = []
-    for m in (-MASTER_RANGE, 0.0, MASTER_RANGE):
-        lim.append((coloured(N_LIMIT), np.full(N_LIMIT, m), trims_rule(rng, tb, N_LIMIT)))
-    parts.append(("limits", *[np.concatenate([p[i] for p in lim]) for i in range(3)]))
-    br = []
+def random_rows(r, rng, n):
+    """Coloured inputs about the neutral series with random controls: (cv, exposure, trims), float32 values."""
+    h = rng.uniform(SERIES_LOW - 2, r["series"][1][-1, 0] + 1, n)
+    apd = np.stack([chords(h, k[:, 0], k[:, 1]) for k in r["series"]], -1) + rng.uniform(-0.15, 0.15, (n, 3))
+    ex = rng.uniform(-EXPOSURE_RANGE, EXPOSURE_RANGE, n) * (rng.random(n) < 0.7)
+    tr = rng.uniform(-TRIM_RANGE, TRIM_RANGE, (n, 3)) * (rng.random((n, 1)) < 0.7)
+    return f32(enc(apd)), f32(ex), f32(tr)
+
+
+def inside(cv, exposure, series):
+    """Rows whose three channels, and their destinations, lie between the end knots."""
+    h = np.stack([chords(v, k[:, 1], k[:, 0]) for v, k in zip(unenc(cv).T, series)], -1); u = h + np.asarray(exposure)[:, None]
+    top = min(k[-1, 0] for k in series)
+    return np.all((h >= SERIES_LOW) & (h <= top) & (u >= SERIES_LOW) & (u <= top), 1)
+
+
+def bracket_rows(e, lut):
+    """Every reflectance set at -3 .. +3 stops with the Exposure that returns it: (cv, exposure)."""
+    cv, ex = [], []
     for _, L in bracket_sets(e):
         for n in range(-3, 4):
-            move, _ = grey_move(e, lut, tab, n)
-            cv = cube_lookup(lut, e.L_to_scan_norm(L * 2.0 ** n))
-            br.append((cv, np.full(len(cv), move), np.broadcast_to(tb, (len(cv), 3)).copy()))
-    parts.append(("brackets", *[np.concatenate([p[i] for p in br]) for i in range(3)]))
-    out = []
-    for name, cv, m, tr in parts:
-        ok = np.all((cv >= 0.0) & (cv <= 1.0), 1)
-        out.append((name, cv[ok], m[ok], tr[ok]))
-    return out
-
-
-def added_de(parts, full, cand, ref_labs):
-    worst = 0.0
-    for (_, cv, m, tr), (sup, lref) in zip(parts, ref_labs):
-        if sup.any():
-            worst = max(worst, float(de(lab(transform(cv[sup], cand, m[sup], tr[sup])), lref).max()))
-    return worst
+            cv.append(cube_lookup(lut, e.L_to_scan_norm(L * 2.0 ** n))); ex.append(np.full(len(L), -float(n)))
+    return f32(np.concatenate(cv)), np.concatenate(ex)
 
 
 # ---------------- DCTL emission ----------------
@@ -287,10 +346,17 @@ HEAD = r"""// Printer Lights ADX16.dctl -- per-channel density trims on ADX16 co
 // channel spread -- removed here, not in the anchor, preshaper, or cube.
 // A per-channel trim on grey is expected use of this chain, not a defect.
 //
+// With Locus Stock set a trim acts as a change of exposure along the stock's
+// neutral series. It is worth its density at mid-grey and shrinks towards the
+// unexposed film, where 30 to 61%% of it is left. The black takes less tint
+// than from a constant density; a slight cast can remain. A true density error
+// (fog, a wrong roll anchor) is corrected in part only. With the stock Off a
+// trim is a constant density.
+//
 // Trims are entered in DENSITY (OD) of image-dye printing density
 // (APD - APD_Dmin): +0.30 D on a channel is about 1 stop more of that colour
-// in the decoded positive; negative reduces it. Master is the exposure
-// control. The ST 2065-3 per-channel factors k = (1.00, 0.92, 0.95) belong
+// in the decoded positive; negative reduces it. Brightness
+// belongs to Exposure. The ST 2065-3 per-channel factors k = (1.00, 0.92, 0.95) belong
 // to the code-value encoding and are applied below, so sliders read in true
 // APD.
 //
@@ -300,45 +366,65 @@ HEAD = r"""// Printer Lights ADX16.dctl -- per-channel density trims on ADX16 co
 // after the decode. Without them that grey decodes at
 // %(darkest)s
 // stops from 0.18 in Y. The sliders then read as offsets
-// from the grey placement: at zero, a datasheet-exposed grey decodes
-// neutral at 0.18. The grey trims are model-derived (the scene engine's
+// from the grey placement: with Exposure and the trims at 0 and Grey Lift Off, a
+// datasheet-exposed grey decodes neutral at 0.18. The grey trims are model-derived (the scene engine's
 // neutral through the monochrome cube); the rig, the roll and its
 // processing add their own offset, so dial the sliders on a known neutral
 // at normal exposure, once per stock/rig, and reuse them across rolls.
 // With Locus Stock Off nothing is added: the sliders are the whole trim,
 // and the same image needs the grey trims added to them.
 //
-// LOCUS STOCK (Off by default). With the stock Off, Master adds the same
-// APD to all three channels, the plain printer-lights behaviour. Vision3's
-// APD green is steeper than its red and blue, so an equal print-down of an
-// overexposed frame turns it green-cyan, and an equal print-up turns it
-// magenta. Set Locus Stock to the negative's stock and Master moves each
-// pixel along that stock's neutral series (g = green APD, c = red or blue,
-// q_c(x) = the series' c minus its g at green x):
+// LOCUS STOCK (Off by default). Vision3's APD green is steeper than its red
+// and blue, so one density on all three channels turns an overexposed frame
+// green-cyan and an underexposed one magenta. Set Locus Stock to the
+// negative's stock: each channel then moves along that stock's own neutral
+// series S_c (h = stops from mid-grey, m_c = its density per stop there):
 //
-//   g_new = g + Master
-//   c_new = c + Master + q_c(h(g_new)) - q_c(h(g)),  h = g clamped to the
-//                                                    series' support
-//
-// then the trims and the stock's grey trims.
+//   h     = S_c^-1(APD_c)
+//   APD_c = S_c(h + Exposure + Trim_c / m_c),   then the stock's grey trims
 //
 // This is approximate, model-based EXPOSURE COMPENSATION: a grading control
 // with fixed tables, never fitted to a scene. Each table is the scene
 // engine's neutral series for the stock, scanned through the monochrome
 // ADX16 cube, in the cube's untrimmed APD. One table per stock serves every
 // scanner build; the generator checks it against each per-camera cube. The
-// control works best printing DOWN an overexposed frame. Printing up an
+// control works best on an OVEREXPOSED frame. Exposure up on an
 // underexposed frame draws shadows out of the toe, where no neutral control
 // inverts each layer's exposure response, and colours keep larger errors
 // there. The evidence is a model check: the scene engine's forward model
 // shares the characteristic curves with the tables and has no interimage,
-// and no measured Vision3 exposure bracket exists. Outside the series'
-// support the departure is held constant (a declared fallback, not film
-// data). The slider runs to +/-%(masterrange).1f D, enough to undo three stops either
-// way on all four stocks.
+// and no measured Vision3 exposure bracket exists. Beyond the ends of the
+// series it goes on straight (a declared fallback, not film data).
+//
+// EXPOSURE corrects the camera exposure of a frame, in stops; + is lighter. It
+// moves each channel along the stock's neutral series, and the unexposed film
+// moves little. Large positive settings lift the black and the noise of deep
+// shadows. With Locus Stock Off, Exposure adds the same density to every
+// tone, the film's black included, as a printer light does.
+//
+// GREY LIFT (needs Locus Stock). The ACES SDR output transforms show a scene
+// grey of 0.18 near 10%% of display white. Grey Lift adds the stops of Exposure
+// that show a correctly exposed 18%% grey at 18%%, with the Exposure slider at 0:
+//   ACES 2   for ACES 2.0 output transforms, SDR and HDR
+//   ACES 1   for ACES 1.0 output transforms
+//   Off      no lift: that grey decodes at 0.18 in ACES
+// Stops added:
+%(lifttext)s
+// Leave exposure after the decode at 0, or the lift counts twice.
+//
+// SHADOWS (0 by default, needs Locus Stock). The ACES output transform squeezes
+// the deep shadows of the picture. Shadows eases them up before it, along the
+// stock's neutral series, from 1 stop under mid-grey down. 1 is a moderate lift.
+// It acts on each channel alone: greys from that point up stay as they are,
+// and a brighter saturated colour can move a little where one of its channels
+// lies below it. Black gets lighter, and the shadows lose some contrast and
+// colour: a display choice, judged by eye.
+//
+// The neutral series as stops:density knots, for tools that emulate this node:
+%(seriestext)s
 //
 // Locus Stock (%(uikind)s):
-//   0  Off (equal printer lights, no grey trims)
+//   0  Off (constant densities, no grey trims)
 %(legend)s
 //
 // Written in a deliberately plain style (single transform(), no helper
@@ -349,8 +435,10 @@ HEAD = r"""// Printer Lights ADX16.dctl -- per-channel density trims on ADX16 co
 DEFINE_UI_PARAMS(trimR, Trim R density, DCTLUI_SLIDER_FLOAT, 0.0, -0.5, 0.5, 0.001)
 DEFINE_UI_PARAMS(trimG, Trim G density, DCTLUI_SLIDER_FLOAT, 0.0, -0.5, 0.5, 0.001)
 DEFINE_UI_PARAMS(trimB, Trim B density, DCTLUI_SLIDER_FLOAT, 0.0, -0.5, 0.5, 0.001)
-DEFINE_UI_PARAMS(master, Master density, DCTLUI_SLIDER_FLOAT, 0.0, -%(masterrange).1f, %(masterrange).1f, 0.001)
 %(stockparam)s
+DEFINE_UI_PARAMS(exposure, Exposure stops, DCTLUI_SLIDER_FLOAT, 0.0, -%(exporange).1f, %(exporange).1f, 0.01)
+DEFINE_UI_PARAMS(shadows, Shadows, DCTLUI_SLIDER_FLOAT, 0.0, 0.0, 2.0, 0.01)
+%(liftparam)s
 
 __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p_R, float p_G, float p_B)
 {
@@ -360,13 +448,20 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
 
     if (stock == %(offkey)s)
     {
-        if (master == 0.0f && trimR == 0.0f && trimG == 0.0f && trimB == 0.0f)
+        if (exposure == 0.0f && trimR == 0.0f && trimG == 0.0f && trimB == 0.0f)
         {
             return make_float3(p_R, p_G, p_B);
         }
-        return make_float3(p_R + (trimR + master) * 1.00f * D_TO_CV,
-                           p_G + (trimG + master) * 0.92f * D_TO_CV,
-                           p_B + (trimB + master) * 0.95f * D_TO_CV);
+        if (exposure != 0.0f)
+        {
+            float ex = exposure * %(expooff).7ff;
+            return make_float3(p_R + (trimR + ex) * 1.00f * D_TO_CV,
+                               p_G + (trimG + ex) * 0.92f * D_TO_CV,
+                               p_B + (trimB + ex) * 0.95f * D_TO_CV);
+        }
+        return make_float3(p_R + trimR * 1.00f * D_TO_CV,
+                           p_G + trimG * 0.92f * D_TO_CV,
+                           p_B + trimB * 0.95f * D_TO_CV);
     }
 
     // the stock's grey trims (APD, D)
@@ -375,29 +470,32 @@ __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p
     float bb = 0.0f;
 %(grey)s
 
-    float g = (p_G * 65535.0f - 1520.0f) / (0.92f * 8000.0f);
-    float gout = g + master;
-    float dr0 = 0.0f;
-    float db0 = 0.0f;
-    float dr1 = 0.0f;
-    float db1 = 0.0f;
-    for (int e = 0; e < 2; e++)
-    {
-            float x = g;
-            if (e == 1) x = gout;
-            float h = x;
-            float hr = x;
-            float hb = x;
-%(chain)s
-            if (e == 0) { dr0 = hr - h; db0 = hb - h; }
-            else { dr1 = hr - h; db1 = hb - h; }
-    }
-    float dr = dr1 - dr0;
-    float db = db1 - db0;
+    // Exposure with the stock's grey lift, stops
+    float gl = 0.0f;
+%(lift)s
+    float sx = exposure + gl;
 
-    return make_float3(p_R + (trimR + master + dr + br) * 1.00f * D_TO_CV,
-                       p_G + (trimG + master + bg) * 0.92f * D_TO_CV,
-                       p_B + (trimB + master + db + bb) * 0.95f * D_TO_CV);
+    if (shadows > 0.0f || sx != 0.0f || trimR != 0.0f || trimG != 0.0f || trimB != 0.0f)
+    {
+        float sa = %(shadowrate).7ff * shadows;
+        float st = 0.0f;
+        float su = 0.0f;
+        float vr = (p_R * 65535.0f - 1520.0f) / (1.00f * 8000.0f);
+        float vg = (p_G * 65535.0f - 1520.0f) / (0.92f * 8000.0f);
+        float vb = (p_B * 65535.0f - 1520.0f) / (0.95f * 8000.0f);
+        float wr = vr;
+        float wg = vg;
+        float wb = vb;
+%(chain)s
+        // the move alone is added: an unmoved channel keeps its exact value
+        return make_float3(p_R + (br + (vr - wr)) * 1.00f * D_TO_CV,
+                           p_G + (bg + (vg - wg)) * 0.92f * D_TO_CV,
+                           p_B + (bb + (vb - wb)) * 0.95f * D_TO_CV);
+    }
+
+    return make_float3(p_R + br * 1.00f * D_TO_CV,
+                       p_G + bg * 0.92f * D_TO_CV,
+                       p_B + bb * 0.95f * D_TO_CV);
 }
 """
 
@@ -407,30 +505,36 @@ def menu_id(label):
 
 
 def write_dctl(path, rows, slider):
-    legend = "\n".join("//  %2d  %-14s %4d knots, support g %.4f-%.4f D; grey trims R/G/B %+.4f/%+.4f/%+.4f D"
-                       % (i + 1, r["label"], len(r["curve"].g), r["curve"].g[0], r["curve"].g[-1], *r["tb"])
-                       for i, r in enumerate(rows))
+    legend = "\n".join("//  %2d  %-14s grey trims R/G/B %+.4f/%+.4f/%+.4f D" % (i + 1, r["label"], *r["tb"]) for i, r in enumerate(rows))
     darkest = ", ".join("%s %+.2f" % (r["stock"], r["grey_stops_off"]) for r in rows)
     if slider:
         key = lambda i, lbl: "%d" % (i + 1); off = "0"
         param = "DEFINE_UI_PARAMS(stock, Locus Stock, DCTLUI_SLIDER_INT, 0, 0, %d, 1)" % len(rows)
         uikind, uinote = "numbered int slider", ""
+        lkey = ["%d" % i for i in range(len(GREY_LIFTS))]
+        liftparam = "DEFINE_UI_PARAMS(greylift, Grey Lift, DCTLUI_SLIDER_INT, 0, 0, %d, 1)" % (len(GREY_LIFTS) - 1)
     else:
         key = lambda i, lbl: menu_id(lbl); off = "LS_OFF"
         ids = ", ".join(["LS_OFF"] + [key(i, r["label"]) for i, r in enumerate(rows)])
         labels = ", ".join(["Off"] + [r["label"] for r in rows])
         param = "DEFINE_UI_PARAMS(stock, Locus Stock, DCTLUI_COMBO_BOX, 0, { %s }, { %s })" % (ids, labels)
+        lkey = [q[0] for q in GREY_LIFTS]
+        liftparam = "DEFINE_UI_PARAMS(greylift, Grey Lift, DCTLUI_COMBO_BOX, 0, { %s }, { %s })" % (", ".join(lkey), ", ".join(q[1] for q in GREY_LIFTS))
         uikind, uinote = "named menu", ("\n// If Resolve refuses the menu, regenerate with --slider for\n"
                                         "// a numbered slider (same numbers as the list above).")
-    chain = "\n".join(emit_stock(key(i, r["label"]), r["curve"], i == 0) for i, r in enumerate(rows))
+    chain = "\n".join(emit_series(key(i, r["label"]), r["series"], i == 0) for i, r in enumerate(rows))
     grey = "\n".join("    %sif (stock == %s) { br = %sf; bg = %sf; bb = %sf; }"
                      % ("" if i == 0 else "else ", key(i, r["label"]), *[f32lit(v) for v in r["tb"]])
                      for i, r in enumerate(rows))
+    lift = "\n".join("    %sif (stock == %s && greylift == %s) gl = %sf;" % ("else " if i or j else "", key(i, r["label"]), lkey[j], f32lit(r["lift"][j]))
+                     for i, r in enumerate(rows) for j, q in enumerate(GREY_LIFTS) if q[2])
+    lifttext = "\n".join("//   %-14s %s" % (r["label"], ", ".join("%s %+.3f" % (q[1], x) for q, x in zip(GREY_LIFTS, r["lift"]) if q[2])) for r in rows)
     Path(path).parent.mkdir(parents=True, exist_ok=True)   # dctl/ is not in a clone
     Path(path).write_text(dctl_dye_header(p["dye_density"] for p in v3.STOCKS.values())
                           + HEAD % {"legend": legend, "chain": chain, "grey": grey, "stockparam": param, "offkey": off,
-                                  "uikind": uikind, "uinote": uinote, "masterrange": MASTER_RANGE, "darkest": darkest})
-    return ["LS_OFF"] + [menu_id(r["label"]) for r in rows]
+                                  "uikind": uikind, "uinote": uinote, "darkest": darkest, "lift": lift, "lifttext": lifttext, "liftparam": liftparam, "shadowrate": SHADOW_RATE,
+                                  "exporange": EXPOSURE_RANGE, "expooff": EXPOSURE_OFF, "seriestext": series_comments(rows)})
+    return [["LS_OFF"] + [menu_id(r["label"]) for r in rows], [q[0] for q in GREY_LIFTS]]
 
 
 # ---------------- plain reference ----------------
@@ -439,16 +543,15 @@ def write_dctl(path, rows, slider):
 REFERENCE_DCTL = r"""DEFINE_UI_PARAMS(trimR, Trim R density, DCTLUI_SLIDER_FLOAT, 0.0, -0.5, 0.5, 0.001)
 DEFINE_UI_PARAMS(trimG, Trim G density, DCTLUI_SLIDER_FLOAT, 0.0, -0.5, 0.5, 0.001)
 DEFINE_UI_PARAMS(trimB, Trim B density, DCTLUI_SLIDER_FLOAT, 0.0, -0.5, 0.5, 0.001)
-DEFINE_UI_PARAMS(master, Master density, DCTLUI_SLIDER_FLOAT, 0.0, -0.5, 0.5, 0.001)
 
 __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p_R, float p_G, float p_B)
 {
     // APD -> normalized ADX16 CV (ST 2065-3 eq. 1): CV = k*APD*8000 + 1520,
     // written as CV/65535, so an APD offset lands as k*8000/65535 per channel
     const float D_TO_CV = 8000.0f / 65535.0f;
-    return make_float3(p_R + (trimR + master) * 1.00f * D_TO_CV,
-                       p_G + (trimG + master) * 0.92f * D_TO_CV,
-                       p_B + (trimB + master) * 0.95f * D_TO_CV);
+    return make_float3(p_R + trimR * 1.00f * D_TO_CV,
+                       p_G + trimG * 0.92f * D_TO_CV,
+                       p_B + trimB * 0.95f * D_TO_CV);
 }
 """
 
@@ -461,17 +564,21 @@ static float3 make_float3(float a, float b, float c){ float3 v={a,b,c}; return v
 #define __DEVICE__ static
 static float _fmaxf(float a, float b){ return fmaxf(a,b); }
 static float _fminf(float a, float b){ return fminf(a,b); }
+static float _powf(float a, float b){ return powf(a,b); }
 #define DEFINE_UI_PARAMS(name, label, type, ...) float name = 0;
 #define DCTLUI_SLIDER_FLOAT 0
 #define DCTLUI_SLIDER_INT 0
 #define DCTLUI_COMBO_BOX 0
 %(enum)s
 #include "%(dut)s"
-%(nostock)s
-int main(void){
+%(stubs)s
+int main(int argc, char** argv){
+    greylift = %(liftoff)d;
+    if (argc > 1) sscanf(argv[1], "%%f", &shadows);
+    if (argc > 2) sscanf(argv[2], "%%f", &greylift);
     float s,m,a,b2,c,r,g,b;
     while (scanf("%%f %%f %%f %%f %%f %%f %%f %%f",&s,&m,&a,&b2,&c,&r,&g,&b)==8){
-        stock=s; master=m; trimR=a; trimG=b2; trimB=c;
+        stock=s; exposure=m; trimR=a; trimG=b2; trimB=c;
         float3 o=transform(0,0,0,0,r,g,b); printf("%%.9g %%.9g %%.9g\n",o.x,o.y,o.z);
     }
     return 0;
@@ -481,14 +588,19 @@ int main(void){
 
 def compile_dut(tmp, name, dctl, ids=None, has_stock=True):
     src = Path(tmp) / (name + ".c")
-    src.write_text(HARNESS % {"enum": ("enum { %s };" % ", ".join(ids)) if ids else "", "dut": dctl,
-                              "nostock": "" if has_stock else "float stock = 0;"})
+    src.write_text(HARNESS % {"enum": "\n".join("enum { %s };" % ", ".join(q) for q in ids or []), "liftoff": len(GREY_LIFTS) - 1, "dut": dctl,
+                              "stubs": "" if has_stock else "float stock = 0, exposure = 0, shadows = 0, greylift = 0;"})
     exe = Path(tmp) / name
     r = subprocess.run(["cc", "-O0", "-Wall", "-Wno-unused-function", str(src), "-o", str(exe), "-lm"],
                        capture_output=True, text=True)
     if r.returncode or r.stderr.strip():
         raise SystemExit("C compile of %s failed or warned:\n%s" % (name, r.stderr))
     return exe
+
+
+def run_shadows(exe, rows, amount, lift=len(GREY_LIFTS) - 1):
+    inp = "\n".join(" ".join("%.9g" % v for v in row) for row in rows)
+    return subprocess.run([str(exe), "%.9g" % amount, str(lift)], input=inp, capture_output=True, text=True, check=True).stdout.split("\n")[:len(rows)]
 
 
 def f32(v):
@@ -501,66 +613,29 @@ def f32lit(v):
     return s if ("." in s or "e" in s) else s + ".0"
 
 
-def rows_for(stock_id, cv, master, trims):
+def rows_for(stock_id, cv, exposure, trims):
     n = len(cv)
-    return np.column_stack([np.full(n, stock_id), np.broadcast_to(np.asarray(master, float), (n,)),
+    return np.column_stack([np.full(n, stock_id), np.broadcast_to(np.asarray(exposure, float), (n,)),
                             np.broadcast_to(np.asarray(trims, float), (n, 3)), cv])
 
 
-# ---------------- 5e: exact maximum of the correction error ----------------
-def window_absmax(cand, ev, M):
-    """For each candidate x, max |ev(x) - ev(y)| over candidates y with |x - y| <= M
-    (range min/max by a sparse table)."""
-    n = len(ev)
-    j0 = np.searchsorted(cand, cand - M - 1e-12, "left"); j1 = np.searchsorted(cand, cand + M + 1e-12, "right")
-    mx, mn = [ev], [ev]; w = 1
-    while 2 * w <= n:
-        mx.append(np.maximum(mx[-1][:-w], mx[-1][w:])); mn.append(np.minimum(mn[-1][:-w], mn[-1][w:])); w *= 2
-    ln = j1 - j0; k = np.floor(np.log2(ln)).astype(int); out = np.empty(n)
-    for lv in np.unique(k):
-        s = k == lv; p = 1 << int(lv)
-        hi = np.maximum(mx[lv][j0[s]], mx[lv][j1[s] - p]); lo = np.minimum(mn[lv][j0[s]], mn[lv][j1[s] - p])
-        out[s] = np.maximum(ev[s] - lo, hi - ev[s])
-    return out
-
-
-def q_of(tab, x, c):
-    arr = tab["R"] if c == 0 else tab["B"]
-    return np.interp(x, tab["g"], arr - tab["g"])
-
-
-def sensor_error(tu, ta, M=MASTER_RANGE):
-    """(gated max over the common support, tail max) per channel R, B."""
-    lo = max(tu["g"][0], ta["g"][0]); hi = min(tu["g"][-1], ta["g"][-1])
-    k = np.union1d(tu["g"], ta["g"]); k = np.union1d(k[(k >= lo) & (k <= hi)], [lo, hi])
-    cand = np.union1d(k, np.clip(np.r_[k - M, k + M], lo, hi))
-    lo_e = min(tu["g"][0], ta["g"][0]) - M; hi_e = max(tu["g"][-1], ta["g"][-1]) + M
-    ke = np.union1d(np.union1d(tu["g"], ta["g"]), [lo, hi, lo_e, hi_e])
-    cand_e = np.union1d(ke, np.clip(np.r_[ke - M, ke + M], lo_e, hi_e))
-    outside = (cand_e < lo) | (cand_e > hi)
-    gated, tail = [], []
-    for c in (0, 2):
-        ev = q_of(tu, cand, c) - q_of(ta, cand, c)
-        gated.append(float(window_absmax(cand, ev, M).max()))
-        ev_e = q_of(tu, cand_e, c) - q_of(ta, cand_e, c)
-        tail.append(float(window_absmax(cand_e, ev_e, M)[outside].max()) if outside.any() else 0.0)
-    return gated, tail, (float(lo), float(hi)), len(cand)
+# ---------------- 5e: cross-sensor ----------------
+def sensor_error(su, sa):
+    """Max |move on su - move on sa| over the channels and SENSOR_MOVES: (between the end knots, beyond them), D."""
+    h = np.linspace(SERIES_LOW - 2.5, 7.0, 2501); gated = tail = 0.0
+    for ku, ka in zip(su, sa):
+        v = chords(h, ka[:, 0], ka[:, 1]); top = min(ku[-1, 0], ka[-1, 0])
+        for ex, tr, sh in SENSOR_MOVES:
+            err = np.abs(move(v, ku, ex, tr, sh) - move(v, ka, ex, tr, sh)); u = h + ex + tr / grey_slope(ka)
+            sup = (h >= SERIES_LOW) & (h <= top) & (u >= SERIES_LOW) & (u <= top)
+            gated = max(gated, float(err[sup].max())); tail = max(tail, float(err[~sup].max()))
+    return gated, tail
 
 
 # ---------------- 5c/5d coverage ----------------
-def coverage(e, L, n, lut):
-    """Masks for one set at bracket n: locus support (input and destination green), layer
-    exposure tables, cube domain, negative dye; plus the bracketed CV."""
+def bracket_masks(e, L, n, lut):
+    """CV of a set at 0 and at n stops, and the masks: layer exposure tables, cube domain, negative dye."""
     sn0 = e.L_to_scan_norm(L); sn = e.L_to_scan_norm(L * 2.0 ** n)
-    cv = cube_lookup(lut, sn); cv0 = cube_lookup(lut, sn0)
-    return sn0, sn, cv0, cv
-
-
-def masks_for(e, L, n, sn0, sn, cv, move, curves):
-    g = unenc(cv)[:, 1]
-    loc = np.ones(len(L), bool)
-    for c in curves:
-        loc &= c.supported(g) & c.supported(g + move)
     lay = np.ones(len(L), bool); neg = np.ones(len(L), bool)
     for ll in (L, L * 2.0 ** n):
         hs = np.log10(np.maximum(ll, 1e-12)) + e.logH_mid
@@ -569,7 +644,7 @@ def masks_for(e, L, n, sn0, sn, cv, move, curves):
             lay &= (hs[:, c] >= tab_h[0]) & (hs[:, c] <= tab_h[-1])
             neg &= interp_lin(hs[:, c], tab_h, e.neutral_tab[c][0]) >= 0
     dom = np.all((sn >= 0) & (sn <= 1), 1) & np.all((sn0 >= 0) & (sn0 <= 1), 1)
-    return dict(locus=loc, layer=lay, domain=dom, negdye=neg, supported=loc & lay & dom & neg)
+    return cube_lookup(lut, sn0), cube_lookup(lut, sn), dict(layer=lay, domain=dom, negdye=neg, supported=lay & dom & neg)
 
 
 def stats(d):
@@ -647,44 +722,23 @@ def main():
     lut = read_cube(cube_u, SZ)
     rows = []
     print("TABLE SOURCE: %s (monochrome), %d-point neutral series per stock" % (cube_u.relative_to(ROOT), N_DENSE))
-    print("SIMPLIFICATION (adaptive, full transform over the validation set, Academy ADX16 decode)")
-    print("stock           knots full/kept  dropped  tol D      curve err D  added dE2000 (double)  validation pts   steepest segment")
     for s in v3.STOCKS:
         label = "Vision3 %s" % s
         if not label.isascii() or any(ch in label for ch in ",{}-"):
             raise SystemExit("%s: label %r cannot be a menu label" % (s, label))
         e = v3.V3SceneEngine(s, *v3.resolve_sensor("none"))
         tab = dense_table(e, lut)
-        full = Curve(tab["g"], tab["R"], tab["B"])
         tb = f32(av.solve_apd_trims(tab["cv_mid"][None, :]))
-        ap0_off = av.adx16_to_aces(tab["cv_mid"][None, :])[0]
-        grey_stops_off = float(np.log2(grey_Y(tab["cv_mid"]) / 0.18))
-        parts = validation_set(e, lut, tab, full, tb, rng)
-        ref_labs = []
-        for _, cv, m, tr in parts:
-            si, so = support_masks(full, cv, m); sup = si & so
-            ref_labs.append((sup, lab(transform(cv[sup], full, m[sup], tr[sup]))))
-        tol = SIMPLIFY_START
-        while True:
-            idx, simp, err = simplify(tab, tol)
-            add = added_de(parts, full, simp, ref_labs)
-            if add <= ADDED_DE_MAX:
-                break
-            tol /= 2.0
-            if tol < SIMPLIFY_FLOOR:
-                raise SystemExit("%s: no simplification tolerance meets %.2f dE2000" % (label, ADDED_DE_MAX))
-        npts = sum(len(p[1]) for p in parts)
-        slope = float(max(np.abs(np.diff(simp.R) / np.diff(simp.g)).max(), np.abs(np.diff(simp.B) / np.diff(simp.g)).max()))
-        print("%-14s  %4d / %4d      %4d     %.2e   %.6f     %.4f                 %6d           |dR,dB/dg| %.2f"
-              % (label, len(tab["g"]), len(idx), tab["dropped"], tol, err, add, npts, slope))
-        rows.append(dict(stock=s, label=label, e=e, tab=tab, full=full, curve=simp, tol=tol, curve_err=err,
-                         added_double=add, parts=parts, tb=tb, slope=slope, ap0_off=ap0_off,
-                         grey_stops_off=grey_stops_off))
-    print("\nGREY PLACEMENT (stock's grey trims b_c; mid-grey decoded at Off defaults)")
-    print("stock           b R/G/B D                    AP0 at Off defaults        Y vs 0.18")
+        rows.append(dict(stock=s, label=label, e=e, tab=tab, tb=tb, grey=tb, series=stop_series(e, tab), dense=stop_series(e, tab, 0.0),
+                         ap0_off=av.adx16_to_aces(tab["cv_mid"][None, :])[0],
+                         grey_stops_off=float(np.log2(grey_Y(tab["cv_mid"]) / 0.18))))
     for r in rows:
-        print("%-14s  %+.4f/%+.4f/%+.4f      %.4f/%.4f/%.4f       %+.2f stops"
-              % (r["label"], *r["tb"], *r["ap0_off"], r["grey_stops_off"]))
+        r["lift"] = [grey_lift(r, r["tab"]["cv_mid"], q[2]) for q in GREY_LIFTS]
+    print("\nGREY PLACEMENT (stock's grey trims b_c; mid-grey decoded with the stock Off at neutral settings)")
+    print("stock           knots R/G/B    b R/G/B D                    AP0, stock Off             Y vs 0.18")
+    for r in rows:
+        print("%-14s  %-11s    %+.4f/%+.4f/%+.4f      %.4f/%.4f/%.4f       %+.2f stops"
+              % (r["label"], "/".join(str(len(k)) for k in r["series"]), *r["tb"], *r["ap0_off"], r["grey_stops_off"]))
     ids = write_dctl(OUT, rows, args.slider)
     report = dict(target="approximate model-based exposure compensation on the ADX16 chain",
                   cube=str(cube_u.relative_to(ROOT)), stocks={})
@@ -699,31 +753,45 @@ def main():
         exe_ref = compile_dut(tmp, "reference", ref_path, has_stock=False)
 
         # ---- 5a ----
-        print("\n5a  EMITTED C vs references (supported points)")
-        print("stock           max APD err vs simplified double D   max added dE2000 vs full branch   supported/unsup-in/unsup-dest")
+        print("\n5a  EMITTED C vs the double reference (Exposure, trims, Shadows 0 to 2) and vs the dense series")
         allrows = []
-        for i, r in enumerate(rows):
-            cv, m, tr = [np.concatenate([p[j] for p in r["parts"]]) for j in (1, 2, 3)]
-            R_ = rows_for(i + 1, cv, m, tr - r["tb"]); allrows.append(R_)
-            outc = as_arr(run_c(exe, R_))
-            ref_s = transform(cv, r["curve"], m, tr); ref_f = transform(cv, r["full"], m, tr)
-            si, so = support_masks(r["full"], cv, m); sup = si & so
-            cerr = float((np.abs(outc - ref_s) / SCALE)[sup].max())
-            dmax = float(de(lab(outc[sup]), lab(ref_f[sup])).max())
-            counts = [int(sup.sum()), int((~si).sum()), int((si & ~so).sum())]
-            print("%-14s  %.2e                             %.4f                            %s"
-                  % (r["label"], cerr, dmax, "/".join(map(str, counts))))
-            if cerr > NUM_TOL: fails.append("%s 5a APD error %.2e D" % (r["label"], cerr))
-            if dmax > ADDED_DE_MAX: fails.append("%s 5a added dE %.4f" % (r["label"], dmax))
-            if not np.all(np.isfinite(outc)): fails.append("%s non-finite output" % r["label"])
-            report["stocks"][r["label"]] = dict(
-                knots_full=len(r["tab"]["g"]), knots_kept=len(r["curve"].g), dropped_knots=r["tab"]["dropped"],
-                support_g_D=[float(r["curve"].g[0]), float(r["curve"].g[-1])], mid_apd=r["tab"]["apd_mid"].tolist(),
+        for i, r in enumerate([None] + rows):
+            name = r["label"] if r else "Off"
+            cv, ex, tr = random_rows(r or rows[1], rng, N_RANDOM); R_ = rows_for(i, cv, ex, tr); allrows.append(R_); worst = 0.0
+            for amount in (0.0, 0.01, 0.5, 1.0, 2.0):
+                o = as_arr(run_shadows(exe, R_, amount))
+                worst = max(worst, float((np.abs(o - node(cv, r, tr, float(np.float32(amount)), ex)) / SCALE).max()))
+                if not np.all(np.isfinite(o)): fails.append("%s non-finite output" % name)
+            if worst > NUM_TOL: fails.append("%s 5a APD error %.2e D" % (name, worst))
+            if r is None:
+                print("%-14s  %d rows, max APD err %.2e D" % (name, len(cv), worst)); continue
+            cv, ex = bracket_rows(r["e"], lut); R_ = rows_for(i, cv, ex, np.zeros(3)); allrows.append(R_); o = as_arr(run_c(exe, R_))
+            worst = max(worst, float((np.abs(o - node(cv, r, np.zeros(3), 0.0, ex)) / SCALE).max()))
+            added = de(lab(o), lab(node(cv, dict(r, series=r["dense"]), np.zeros(3), 0.0, ex))); ins = inside(cv, ex, r["series"])
+            added, beyond = float(added[ins].max()), float(added[~ins].max())
+            print("%-14s  %d rows, max APD err %.2e D; brackets, max added dE2000 vs the dense series: %.3f (%d rows), beyond the end knots %.2f (%d rows)"
+                  % (name, N_RANDOM, worst, added, ins.sum(), beyond, (~ins).sum()))
+            if worst > NUM_TOL: fails.append("%s 5a bracket APD error %.2e D" % (name, worst))
+            if added > ADDED_DE_MAX: fails.append("%s 5a added dE %.4f" % (name, added))
+            report["stocks"][name] = dict(
+                knots=[len(k) for k in r["series"]], dropped_knots=r["tab"]["dropped"], mid_apd=r["tab"]["apd_mid"].tolist(),
                 grey_trims_emitted_D=r["tb"].tolist(), ap0_mid_at_off_defaults=r["ap0_off"].tolist(),
-                grey_stops_at_off_defaults=r["grey_stops_off"], simplify_tol_D=r["tol"], curve_err_D=r["curve_err"],
-                added_de_double=r["added_double"], steepest_segment=r["slope"], emitted_apd_err_D=cerr,
-                emitted_added_de=dmax, validation_counts=dict(supported=counts[0], unsupported_input=counts[1],
-                                                              unsupported_destination=counts[2]))
+                grey_stops_at_off_defaults=r["grey_stops_off"], emitted_apd_err_D=worst, emitted_added_de=added, added_de_beyond_end_knots=beyond)
+
+        # the grey lift: the same move as Exposure, and the mid-grey's gain
+        for i, r in enumerate(rows):
+            cv, ex, tr = random_rows(r, rng, 4000); worst = 0.0; gains = []
+            for j, q in enumerate(GREY_LIFTS):
+                for amount in (0.0, 1.0):
+                    o = as_arr(run_shadows(exe, rows_for(i + 1, cv, ex, tr), amount, j))
+                    worst = max(worst, float((np.abs(o - node(cv, r, tr, amount, ex + r["lift"][j])) / SCALE).max()))
+                mid = as_arr(run_shadows(exe, rows_for(i + 1, r["tab"]["cv_mid"][None, :], 0.0, np.zeros(3)), 0.0, j))
+                gains.append(float(np.log2(grey_Y(mid) / 0.18)))
+                if abs(gains[-1] - q[2]) > 1e-4: fails.append("%s grey lift %s gives %.4f stops" % (r["label"], q[1], gains[-1]))
+            if worst > NUM_TOL: fails.append("%s grey lift error %.2e D" % (r["label"], worst))
+            print("  %-14s Grey Lift %s: Exposure %s, mid-grey %s stops in Y; max APD err %.2e D"
+                  % (r["label"], "/".join(q[1] for q in GREY_LIFTS), "/".join("%+.3f" % x for x in r["lift"]), "/".join("%+.4f" % x for x in gains), worst))
+            report["stocks"][r["label"]]["grey_lift_stops"] = r["lift"]
 
         # ---- 5b ----
         print("\n5b  BEHAVIOUR (emitted C)")
@@ -732,19 +800,17 @@ def main():
         print("  menu build vs --slider build, %d rows: %s" % (len(big), "BIT-IDENTICAL" if same else "DIFFER"))
         if not same: fails.append("menu vs slider differ")
         N = 20000
-        rr = np.column_stack([np.zeros(N), rng.uniform(-MASTER_RANGE, MASTER_RANGE, N),
-                              rng.uniform(-TRIM_RANGE, TRIM_RANGE, (N, 3)) * (rng.random((N, 3)) < 0.5),
+        rr = np.column_stack([np.zeros((N, 2)), rng.uniform(-TRIM_RANGE, TRIM_RANGE, (N, 3)) * (rng.random((N, 3)) < 0.5),
                               rng.uniform(0, 1, (N, 3))])
-        rr[::7, 1] = 0.0
         ok = run_c(exe, rr) == run_c(exe_ref, rr)
         print("  Off vs frozen reference transform, %d random rows: %s" % (N, "BIT-IDENTICAL" if ok else "DIFFER"))
         if not ok: fails.append("Off differs from the frozen reference")
-        dfl = rr.copy(); dfl[:, 0] = 0; dfl[:, 1:5] = 0
+        dfl = rr.copy(); dfl[:, :5] = 0
         lines_d = run_c(exe, dfl)
         inp32 = np.array([[np.float32(float("%.9g" % v)) for v in row] for row in dfl[:, 5:8]], np.float32)
         ok = np.array_equal(as_arr(lines_d).astype(np.float32), inp32) and lines_d == run_c(exe_ref, dfl)
-        print("  Off at defaults (Master 0, trims 0): %s" % ("BIT-IDENTICAL to input" if ok else "CHANGED"))
-        if not ok: fails.append("Off at defaults changes the input")
+        print("  Off at neutral settings: %s" % ("BIT-IDENTICAL to input" if ok else "CHANGED"))
+        if not ok: fails.append("Off at neutral settings changes the input")
         okg = True
         for i, r in enumerate(rows):
             d_s = dfl.copy(); d_s[:, 0] = i + 1
@@ -752,51 +818,59 @@ def main():
             okg &= run_c(exe, d_s) == run_c(exe_ref, d_r)
             ap0 = av.adx16_to_aces(as_arr(run_c(exe, rows_for(i + 1, r["tab"]["cv_mid"][None, :], 0.0, np.zeros(3)))))[0]
             gerr = float(np.abs(ap0 - 0.18).max())
-            print("  %-14s at defaults: mid-grey AP0 %.5f/%.5f/%.5f (max |err| %.1e)" % (r["label"], *ap0, gerr))
-            if gerr > GREY_TOL: fails.append("%s defaults place mid-grey %.1e off AP0 0.18" % (r["label"], gerr))
+            print("  %-14s at neutral settings: mid-grey AP0 %.5f/%.5f/%.5f (max |err| %.1e)" % (r["label"], *ap0, gerr))
+            if gerr > GREY_TOL: fails.append("%s neutral settings place mid-grey %.1e off AP0 0.18" % (r["label"], gerr))
             report["stocks"][r["label"]]["mid_grey_ap0_at_defaults"] = ap0.tolist()
-        print("  each stock at defaults vs frozen reference with trims = its grey trims, %d rows each: %s"
+        print("  each stock at neutral settings vs frozen reference with trims = its grey trims, %d rows each: %s"
               % (N, "BIT-IDENTICAL" if okg else "DIFFER"))
-        if not okg: fails.append("a stock at defaults differs from Off with its grey trims")
+        if not okg: fails.append("a stock at neutral settings differs from Off with its grey trims")
 
-        cont = {}; mc = 0.25
-        dep = np.array([0.03, 0.0, -0.02])
-        for eps in (1e-3, 1e-4, 1e-5):
-            worst = 0.0
-            for i, r in enumerate(rows):
-                gk = r["curve"].g
-                for mode in ("input", "destination"):
-                    gc = gk if mode == "input" else gk - mc
-                    apd = r["full"].s_ext(gc) + dep
-                    lo = apd.copy(); hi = apd.copy(); lo[:, 1] = gc - eps; hi[:, 1] = gc + eps
-                    a = as_arr(run_c(exe, rows_for(i + 1, enc(lo), mc, np.zeros(3))))
-                    b = as_arr(run_c(exe, rows_for(i + 1, enc(hi), mc, np.zeros(3))))
-                    worst = max(worst, float((np.abs(a - b) / SCALE).max()))
-            cont[eps] = worst
-        print("  continuity at every knot and support end, green crossing it as input and as destination"
-              " (Master %.2f):\n    " % mc + "   ".join("separation %.0e -> max jump %.2e D" % (2 * e_, w) for e_, w in cont.items()))
-        if cont[1e-5] > 10 * 2e-5 + 2e-6: fails.append("discontinuity: jump %.2e D at separation 2e-5" % cont[1e-5])
-        report["continuity_max_jump_by_separation_D"] = {("%.0e" % (2 * e_)): w for e_, w in cont.items()}
-
-        rev = 0.0; nrev = 0
+        # a knot of the tone or of its destination, each channel: the step stays under the steepest slope ratio times the separation
         for i, r in enumerate(rows):
-            cv = np.concatenate([p[1] for p in r["parts"]])[:4000]; n = len(cv)
-            mv = rng.uniform(-MASTER_RANGE, MASTER_RANGE, n); z = np.zeros(3)
-            o1 = as_arr(run_c(exe, rows_for(i + 1, cv, mv, z - r["tb"])))
-            o2 = as_arr(run_c(exe, rows_for(i + 1, o1, -mv, z - r["tb"])))
-            si, so = support_masks(r["full"], cv, mv)
-            m = si & so & (mv != 0)
-            rev = max(rev, float((np.abs(o2 - cv) / SCALE)[m].max())); nrev += int(m.sum())
-        print("  +Master then -Master, trims zero in total (supported, %d pts): max |error| %.2e D" % (nrev, rev))
-        if rev > NUM_TOL: fails.append("Master reversal error %.2e D" % rev)
-        report["master_reversal_max_err_D"] = rev
+            eps = 1e-5; worst = 0.0; rev = 0.0; nrev = 0
+            for ex in (-1.3, 1.3):
+                hk = np.concatenate([np.r_[k[:, 0], k[:, 0] - ex] for k in r["series"]])
+                mid = np.stack([chords(hk, k[:, 0], k[:, 1]) for k in r["series"]], -1)
+                a, b = (as_arr(run_c(exe, rows_for(i + 1, enc(mid + q), ex, np.zeros(3)))) for q in (-eps, eps))
+                worst = max(worst, float((np.abs(a - b) / SCALE).max()))
+            slopes = [np.diff(k[:, 1]) / np.diff(k[:, 0]) for k in r["series"]]; ratio = max(float(q.max() / q.min()) for q in slopes)
+            cv, ex, _ = random_rows(r, rng, 4000); z = np.zeros(3); ins = inside(cv, ex, r["series"]) & (ex != 0)
+            o1 = as_arr(run_c(exe, rows_for(i + 1, cv, ex, z))) - r["tb"] * SCALE
+            o2 = as_arr(run_c(exe, rows_for(i + 1, o1, -ex, z))) - r["tb"] * SCALE
+            rev = float((np.abs(o2 - cv) / SCALE)[ins].max())
+            print("  %-14s largest step across a knot at separation 2e-05: %.2e D (limit %.2e); +Exposure then -Exposure, %d pts: %.2e D"
+                  % (r["label"], worst, 2 * eps * ratio + 2e-6, int(ins.sum()), rev))
+            if worst > 2 * eps * ratio + 2e-6: fails.append("%s jumps %.2e D at a knot" % (r["label"], worst))
+            if rev > NUM_TOL: fails.append("%s Exposure reversal error %.2e D" % (r["label"], rev))
+            report["stocks"][r["label"]].update(knot_step_D=worst, exposure_reversal_err_D=rev)
+
+        # ---- 5f ----
+        print("\n5f  SHADOWS START, RISING RAMPS, COMMENT LINES (emitted C)")
+        if {k: [q.tolist() for q in v] for k, v in read_series(Path(OUT).read_text()).items()} != {menu_id(r["label"]): [q.tolist() for q in r["series"]] for r in rows}:
+            fails.append("the series comment lines differ from the tables")
+        for i, r in enumerate(rows):
+            cv, ex, tr = random_rows(r, rng, 6000); R_ = rows_for(i + 1, cv, ex, tr); plain = as_arr(run_c(exe, R_)); same = True; fall = 0.0
+            v = unenc(node(cv, r, tr, 0.0, ex)) - r["tb"]; ends = np.array([chords(np.array([SHADOW_START]), k[:, 0], k[:, 1])[0] for k in r["series"]])
+            above = v > ends + 2 * NUM_TOL
+            ramp = enc(np.repeat(np.linspace(r["tab"]["g"][0] - 0.2, 1.0, 4000)[:, None], 3, 1))
+            for amount in (0.0, 0.05, 0.5, 1.0, 2.0):
+                same &= bool(np.array_equal(as_arr(run_shadows(exe, R_, amount))[above], plain[above]))
+                for x, ut in ((0.0, np.zeros(3)), (0.0, np.array([-0.5, 0.5, -0.5])), (0.0, np.array([0.5, -0.5, 0.5])), (-3.0, np.zeros(3)), (-0.7, np.zeros(3)), (1.3, np.zeros(3)), (3.0, np.zeros(3))):
+                    fall = min(fall, float((np.diff(as_arr(run_shadows(exe, rows_for(i + 1, ramp, x, ut), amount)), axis=0) / SCALE).min()))
+            t = np.array([-0.1, 0.05, 0.05]); o0, o1 = (as_arr(run_c(exe, rows_for(i + 1, np.stack([r["tab"]["cv_mid"], np.full(3, CV0)]), 0.0, q))) for q in (np.zeros(3), t))
+            print("  %-14s trims -0.100/+0.050/+0.050 D move mid-grey by %s and the film base by %s D"
+                  % (r["label"], *["/".join("%+.4f" % q for q in row) for row in (o1 - o0) / SCALE]))
+            print("  %-14s from 1 stop under grey up: %s; largest fall on a rising ramp %.1e D"
+                  % (r["label"], "BIT-IDENTICAL" if same else "CHANGED", fall))
+            if not same: fails.append("%s 5f changes tones above its start" % r["label"])
+            if fall < -2e-6: fails.append("%s 5f falls by %.1e D" % (r["label"], fall))
+            report["stocks"][r["label"]]["largest_fall_D"] = fall
 
     # ---- 5e: cross-sensor ----
     checked, skipped = camera_builds()
     apps = [p for p, _ in checked]
     sensor_of = dict(checked)
-    print("\n5e  CROSS-SENSOR (gate: exact max |E_c(g, M)| <= %.4f D over the common support, |M| <= %.1f)"
-          % (SENSOR_E_TOL, MASTER_RANGE))
+    print("\n5e  CROSS-SENSOR (gate: max |move on the shared series - move on the camera's own| <= %.4f D between the end knots)" % SENSOR_TOL)
     print("  apparatus: %s" % ([str(p.relative_to(ROOT)) for p in apps] or "none"))
     if skipped:
         print("  skipped, sensor file in neither data/cameras nor data/sensors: %s"
@@ -808,8 +882,7 @@ def main():
     missing = [p for p in apps if not (p / CUBE_NAME).exists()]
     for p in missing:
         fails.append("%s lacks %s" % (p.relative_to(ROOT), CUBE_NAME))
-    print("  stock           apparatus                 max|E| R/B (gated)   tails R/B (reported)   common support   "
-          "rendered mean/max dE2000 (supported/total)")
+    print("  stock           apparatus                 max error D (gated)   tails (reported)   brackets returned with Exposure, mean/max dE2000")
     for p in apps:
         if p in missing:
             continue
@@ -817,32 +890,18 @@ def main():
         lut_a = read_cube(p / CUBE_NAME, SZ)
         for r in rows:
             e_a = v3.V3SceneEngine(r["stock"], *v3.resolve_sensor(str(sensor_of[p])))
-            ta = dense_table(e_a, lut_a); full_a = Curve(ta["g"], ta["R"], ta["B"])
+            ta = dense_table(e_a, lut_a); own = stop_series(e_a, ta)
             tb_a = av.solve_apd_trims(ta["cv_mid"][None, :])
             ap0_a = av.adx16_to_aces((ta["cv_mid"] + r["tb"] * SCALE)[None, :])[0]
             grey_rows.append((r["label"], name, tb_a - r["tb"], ap0_a))
-            gated, tail, (lo, hi), ncand = sensor_error(r["tab"], ta)
-            ds, nsup, ntot = [], 0, 0
-            for _, L in bracket_sets(e_a):
-                for n in NS:
-                    move, _ = grey_move(e_a, lut_a, ta, n)
-                    sn0, sn, cv0, cv = coverage(e_a, L, n, lut_a)
-                    mk = masks_for(e_a, L, n, sn0, sn, cv, move, [r["curve"], full_a])["supported"]
-                    ntot += len(L); nsup += int(mk.sum())
-                    if mk.any():
-                        ds.append(de(lab(transform(cv[mk], r["curve"], move, tb_a)),
-                                     lab(transform(cv[mk], full_a, move, tb_a))))
-            ds = np.concatenate(ds) if ds else np.zeros(0)
-            st = stats(ds)
-            print("  %-14s  %-24s  %.5f/%.5f        %.5f/%.5f          %.3f-%.3f D    %s (%d/%d)"
-                  % (r["label"], name, gated[0], gated[1], tail[0], tail[1], lo, hi, fmt(st), nsup, ntot))
-            for c, v in zip("RB", gated):
-                if v > SENSOR_E_TOL:
-                    fails.append("%s %s 5e max |E_%s| %.5f D" % (r["label"], name, c, v))
+            gated, tail = sensor_error(r["series"], own)
+            cv, ex = bracket_rows(e_a, lut_a)
+            st = stats(de(*(lab(node(cv, dict(grey=tb_a, series=q), np.zeros(3), 0.0, ex)) for q in (r["series"], own))))
+            print("  %-14s  %-24s  %.5f               %.5f            %s" % (r["label"], name, gated, tail, fmt(st)))
+            if gated > SENSOR_TOL:
+                fails.append("%s %s 5e error %.5f D" % (r["label"], name, gated))
             report["cross_sensor"].setdefault(name, {})[r["label"]] = dict(
-                max_E_D=dict(R=gated[0], B=gated[1]), tails_max_E_D=dict(R=tail[0], B=tail[1]),
-                common_support_D=[lo, hi], candidates=ncand, rendered_de=st, rendered_supported=nsup,
-                rendered_total=ntot, grey_balance_trims_D=tb_a.tolist(),
+                max_error_D=gated, tail_max_error_D=tail, rendered_de=st, grey_balance_trims_D=tb_a.tolist(),
                 own_minus_universal_grey_trims_D=(tb_a - r["tb"]).tolist(), mid_grey_ap0_under_universal=ap0_a.tolist())
     if grey_rows:
         print("  grey placement per apparatus (reported): own grey trims minus the stock's, D; its mid-grey decoded under the stock's")
@@ -851,43 +910,29 @@ def main():
                   % (lbl, name, *dtb, *ap0, float(np.abs(np.log2(ap0 / 0.18)).max())))
 
     # ---- 5c/5d: brackets (reported), monochrome ----
-    print("\n5c/5d  EXPOSURE BRACKETS (reported; goal mean <= %.0f, max <= %.0f dE2000; '!' = curve misses the goal,"
-          " '*' = |Master| beyond %.1f); CC24 rows" % (GOAL[0], GOAL[1], MASTER_RANGE))
-    print("stock           n   Master     sup/locus/layer/domain/negdye   PL mean/max   gain mean/max  line mean/max  curve mean/max   exact locus")
+    print("\n5c/5d  EXPOSURE BRACKETS (reported; goal mean <= %.0f, max <= %.0f dE2000; '!' = Exposure misses the goal); CC24 rows" % GOAL)
+    print("stock           n   sup/layer/domain/negdye   equal lights   gain mean/max  Exposure mean/max")
     for r in rows:
-        e, tab, tb = r["e"], r["tab"], r["tb"]
-        xs = np.array([n * LOG2 for n in (-2, -1, 0, 1, 2, 3)])
-        ys = at_logH(tab, e.logH_mid + xs) - at_logH(tab, np.array([e.logH_mid]))
-        slope_c = (xs[:, None] * ys).sum(0) / (xs * xs).sum()
-        ratio = slope_c / slope_c[1]
-        rep = dict(line_slopes=slope_c.tolist(), line_ratio=ratio.tolist(), rows=[])
+        e, tb = r["e"], r["tb"]
+        rep = []
         for n in NS:
-            move, cvg = grey_move(e, lut, tab, n)
+            cvg = cube_lookup(lut, e.L_to_scan_norm(np.full((1, 3), 2.0 ** n)))[0]
             pl = brentq(lambda t: grey_Y(cvg + (tb + t) * SCALE) - 0.18, -2, 2)
-            line = brentq(lambda t: grey_Y(cvg + (tb + t * ratio) * SCALE) - 0.18, -2, 2)
             gain = 0.18 / grey_Y(cvg + tb * SCALE)
             for sname, L in bracket_sets(e):
-                sn0, sn, cv0, cv = coverage(e, L, n, lut)
-                mk = masks_for(e, L, n, sn0, sn, cv, move, [r["full"]])
+                cv0, cv, mk = bracket_masks(e, L, n, lut)
                 sup = mk["supported"]
                 ref = lab(cv0[sup] + tb * SCALE)
                 outs = [lab(cv[sup] + (tb + pl) * SCALE),
                         colour.XYZ_to_Lab(av.aces_to_xyz_d65(av.adx16_to_aces(cv[sup] + tb * SCALE)) * gain, av.D65),
-                        lab(cv[sup] + (tb + line * ratio) * SCALE),
-                        lab(transform(cv[sup], r["curve"], move, tb)),
-                        lab(transform(cv[sup], r["full"], move, tb))]
+                        lab(node(cv[sup], r, np.zeros(3), 0.0, -float(n)))]
                 cells = [stats(de(o, ref)) for o in outs]
-                miss = cells[3][0] is not None and (cells[3][0] > GOAL[0] or cells[3][1] > GOAL[1])
-                cnt = [int(sup.sum())] + [int((~mk[k]).sum()) for k in ("locus", "layer", "domain", "negdye")]
+                miss = cells[2][0] is not None and (cells[2][0] > GOAL[0] or cells[2][1] > GOAL[1])
+                cnt = [int(sup.sum())] + [int((~mk[k]).sum()) for k in ("layer", "domain", "negdye")]
                 if sname == "CC24":
-                    print("%-14s %+d  %+.4f%s  %3d/%3d/%3d/%3d/%3d          %s   %s   %s  %s%s   %s"
-                          % (r["label"], n, move, "*" if abs(move) > MASTER_RANGE else " ", *cnt,
-                             fmt(cells[0]), fmt(cells[1]), fmt(cells[2]), fmt(cells[3]), "!" if miss else " ", fmt(cells[4])))
-                rep["rows"].append(dict(set=sname, n=n, master=move, pl_offset=pl, line_t=line, aces_gain=gain,
-                                        total=len(L), supported=cnt[0], outside_locus=cnt[1], outside_layer_tables=cnt[2],
-                                        outside_cube_domain=cnt[3], negative_dye=cnt[4], pl=cells[0], gain=cells[1],
-                                        line=cells[2], curve=cells[3], exact_locus=cells[4], goal_met=not miss,
-                                        master_beyond_range=abs(move) > MASTER_RANGE))
+                    print("%-14s %+d   %3d/%3d/%3d/%3d           %s   %s   %s%s" % (r["label"], n, *cnt, *map(fmt, cells), "!" if miss else ""))
+                rep.append(dict(set=sname, n=n, pl_offset=pl, aces_gain=gain, total=len(L), supported=cnt[0], outside_layer_tables=cnt[1],
+                                outside_cube_domain=cnt[2], negative_dye=cnt[3], pl=cells[0], gain=cells[1], exposure=cells[2], goal_met=not miss))
         report["stocks"][r["label"]]["brackets"] = rep
 
     # ---- 2.10: source comparisons (reported) ----
@@ -923,7 +968,7 @@ def main():
     print("report %s" % REPORT.relative_to(ROOT))
     if fails:
         raise SystemExit("ACCEPTANCE FAILED:\n  " + "\n  ".join(fails))
-    print("ACCEPTANCE: 5a, 5b and 5e pass on every stock")
+    print("ACCEPTANCE: 5a, 5b, 5e and 5f pass on every stock")
 
 
 if __name__ == "__main__":

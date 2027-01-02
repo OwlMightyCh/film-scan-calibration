@@ -248,34 +248,34 @@ It needs `builds/monochrome/ecn2/Vision3 to ADX16.cube`, at least one
 per-camera build under `builds/<Body>/` with its ECN-2 cube, and a C compiler
 (`cc`). The run
 scans each stock's neutral series through the monochrome cube into a
-4001-point table and simplifies each table until the complete transform stays
-within 0.1 ΔE2000 of the full table through the Academy decode. It also solves
-each stock's grey trims, the per-channel APD trims that place the stock's
-mid-grey at AP0 0.18 on each channel through the decode, and writes them into
-the file; Locus Stock applies them. It then
+4001-point table and keeps the knots that hold each channel within 0.0005 D. It
+also solves each stock's grey trims, the per-channel APD trims that place the
+stock's mid-grey at AP0 0.18 on each channel through the decode, and the stops of its Grey
+Lift, and writes them into the file. It then
 writes the file, compiles it as C and tests the compiled file. It stops with
 `ACCEPTANCE FAILED` and the failing checks when the emitted file misses its
-double-precision reference by more than 1e-5 D, departs from the full table
-by more than 0.1 ΔE2000, differs from the plain printer-light transform with
-the stock Off, changes the input at the defaults with the stock Off, places a
-stock's mid-grey more than 1e-4 off AP0 0.18 at the defaults, jumps at a
-knot, or fails to reverse (+Master then −Master, trims zero in total). The
+double-precision reference by more than 1e-5 D, departs from the full series
+by more than 0.3 ΔE2000 between their ends, differs from the plain printer-light
+transform with the stock Off, changes the input with the stock Off and Exposure and
+trims at 0, places a stock's mid-grey more than 1e-4 off AP0 0.18 with Grey Lift Off,
+misses the gain of a Grey Lift by more than 1e-4 stops, jumps at a knot, or fails to reverse (+Exposure then −Exposure, the grey trims taken
+off). The run also stops when a rising channel falls, or when Shadows moves a tone
+above 1 stop under mid-grey. The
 grey-placement lines (reported) give each stock's grey trims and the decoded
 grey without them, and for each per-camera build the difference from its own
 grey trims. The cross-sensor check also
-stops the run. For each per-camera build it takes the exact maximum of the
-correction error between the shared table and the table built through that
-camera's cube, over the common support and the full ±0.6 D Master range; the
-limit is 0.0025 D. Each per-camera build is checked through the sensor file
-its tables stamp, found in `data/cameras/` or `data/sensors/`; a folder whose
-sensor file lies in neither is named and skipped. A per-camera build without
+stops the run. For each per-camera build it takes the largest difference between a
+move on the shared series and the same move on the series of that camera's cube,
+between the ends of both, over −3 to +4 stops of Exposure and Grey Lift together, trims of 0.1 D and
+Shadows 1 and 2; the limit is 0.0025 D. Each per-camera build is checked through the
+sensor file its tables stamp, found in `data/cameras/` or `data/sensors/`; a folder
+whose sensor file lies in neither is named and skipped. A per-camera build without
 its ECN-2 cube fails the run, and so does an empty set. The bracket table (reported, not
 enforced) gives mean/max ΔE2000 on the ColorChecker at ±1 to ±3 stops for
-equal printer lights, a gain in ACES, a straight line, the emitted curve and
-the exact table; `!` marks a miss of mean 1 / max 2, `*` a Master beyond
-±0.6. The full report lands in
+equal printer lights, a gain in ACES and Exposure; `!` marks a miss of mean 1 /
+max 2. The full report lands in
 `builds/_forensics/printer_lights_adx16/report.json`, with the broad
-reflectance sets, the cross-sensor tails and rendered differences, and the
+reflectance sets, the differences beyond the ends of the series, and the
 comparison with each stock's own-dye APD and with Annex C.
 
 ## ECN-2 negative
